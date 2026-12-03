@@ -6,7 +6,7 @@ Read the [Spanish README](README.es.md). The full [method reference](guides/refe
 
 **Package and source:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [public GitHub repository](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Version selection:** This source checkout is release `0.6.0`, the stable version (npm `latest`). The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
+**Version selection:** This source checkout is release `0.7.0-beta.1`, a pre-release published under the npm `beta` dist-tag (`npm i @facta-dte/api@beta`); the stable version (npm `latest`) is `0.6.0`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
 
 **Endpoint selection:** `FACTA_PRODUCTION_BASE_URL` names the production endpoint used by default. Use `baseUrl: FACTA_STAGING_BASE_URL` to opt into staging, or provide a custom endpoint. An official PHP SDK is also available at [`facta-dte/api`](https://github.com/Facta-DTE/facta-api-sdk-php).
 
@@ -146,7 +146,38 @@ Preparation reserves a control number. The prepared document and token must be p
 
 The exported TypeScript types include `DteRequest`, `IssueResult`, `PreparedDte`, `DocumentStatus`, `InvalidationRequest`, `InvalidationResult`, `DteType`, `Recipient`, `Address`, `LineItem`, `Totals`, and `DtePage`. DTE request types form a union keyed by the unchanged `tipoDte` field, covering `"01"`, `"03"`, `"05"`, `"06"`, `"11"`, and `"14"`.
 
+A line's `codigo` and the document's `observaciones` are part of the signed document and are printed on Facta's graphical representation (the PDF and the ticket): the letter has a separate «Código» column (a line without a code shows «—»; the column is absent when no line has one), the 58 / 80 mm ticket prints the code beside the description, and both print «Observaciones» when the field is not empty. With `productId`, the catalogue product's code is used. Nothing changes for a document without codes or observations, and the donation (15), retention (07) and return-event sheets do not print the code.
+
 The type system helps construct payloads but does not replace server-side tax validation. The SDK has no local VAT engine and does not infer fiscal totals. For a catalog-backed price, the item's VAT basis must match the DTE type; provide an explicit `precioUni` in the document's expected basis to override the catalog price.
+
+### Per-line notes on the printed representation
+
+With an API deployment supporting line notes, use `items[].nota` on
+`issue()`, `issueAndArchive()` or a draft request:
+
+```ts
+const sale: DteRequest = {
+  tipoDte: "01",
+  items: [
+    { descripcion: "Café", cantidad: 1, precioUni: 2.5, nota: "Sin azúcar" },
+    { productId: "a1b2c3d4-e5f6-4789-8abc-1234567890ab", cantidad: 1, nota: "" },
+  ],
+};
+```
+
+The note prints below its product on Facta's PDF (letter, ticket and custom
+templates). It is **never signed** or sent to Hacienda, and is absent from the
+Archivo DTE and the JSON link. A sheet rebuilt from the fiscal JSON alone has no
+notes. The API accepts at most 300 characters and 3 line breaks per note, with
+no other control characters. If a resolvable catalog product has a default
+note, omit `nota` to inherit it or send `""` to clear it for this sale.
+
+In a two-step flow, omit notes from `prepare` (the API refuses them there).
+Send `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, one entry per
+prepared line, in order; never change `prepared.documento`. When the catalog
+product has a default note, prepare with the complete fiscal line instead of
+`productId`. This feature requires the matching API update; the SDK forwards
+the note, but an older server may ignore it.
 
 ## Catalog and destination snapshots
 

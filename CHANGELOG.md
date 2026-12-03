@@ -1,8 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.7.0-beta.1 (2026-12-03)
 
-No changes yet.
+**Pre-release.** Published to npm under the `beta` dist-tag only; `latest` stays on 0.6.0. Install with `npm i @facta-dte/api@beta`. `nota` needs the per-line notes API: on staging now, on production with the next API promotion; an older API ignores the field.
+
+### Added
+
+- **`LineItem.nota?: string`** (also on `NonTaxedLine`): optional text printed below the line on Facta's PDF, never in the signed DTE, Archivo DTE, JSON link or Hacienda transmission. Up to 300 characters and 3 line breaks; an empty string overrides a catalog product's default note for this sale. The SDK forwards both text and empty strings in issue and draft requests.
+- **`SignOptions.items`** accepts note-only entries aligned with the prepared document's lines; `prepare` refuses notes on the API, so never put them in the canonical document. Requires the matching per-line notes API update.
+
+### Documentation
+
+- Documented that `LineItem.codigo` and `DteRequest.observaciones` are printed on Facta's graphical representation: a «Código» column on the letter (a line without a code shows «—»; the column is absent when no line has one), the code beside the description on the 58 / 80 mm ticket, and «Observaciones» on both when not empty. JSDoc on both fields, the README, the agent skill (`issuing-dte-types`, `files-and-delivery`). No code, type or API behaviour change.
 
 ## 0.6.0 (2026-11-14)
 

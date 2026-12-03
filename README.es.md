@@ -6,7 +6,7 @@ TypeScript. El código fuente también funciona con Deno 2.6.6; el chequeo del
 tarball prueba un consumidor Node y uno Deno desde un directorio limpio.
 **Paquete y código:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [repositorio público en GitHub](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Selección de versión:** Esta documentación describe `0.3.0`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. `latest` elige la versión estable aprobada. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
+**Selección de versión:** Esta documentación describe `0.7.0-beta.1`, una versión previa publicada con la etiqueta `beta` de npm (`npm i @facta-dte/api@beta`); la versión estable (`latest`) es `0.6.0`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. `latest` elige la versión estable aprobada. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
 
 **Novedades de 0.3.0:** con una llave de desbloqueo y un snapshot de destinos publicado desde la app de Facta, `issueAndArchive()` ahora también copia por defecto a esos destinos sincronizados, en las rutas canónicas de Facta, y le informa a Facta cada copia verificada (`replicate: false` lo desactiva). Un problema de almacenamiento sobre un documento sellado es un aviso tipado (`byos_not_replicated`, `copy_report_failed`), nunca un fallo. Las llaves con catálogo legible permiten que el servidor resuelva `customerId` / `productId` sin catálogo local. Vea la guía de adaptadores de almacenamiento.
 
@@ -524,6 +524,37 @@ reemplaza la validación de Hacienda. Los documentos `05` y `06` requieren
 aplica al `06`, y `aplicarReteRenta` solo al `14`. El detalle de restricciones
 fiscales sigue en el [contrato OpenAPI publicado](https://hcnvknpsbadplnfcflxx.supabase.co/functions/v1/api-v1/v1/openapi.json).
 
+### Notas por línea en la hoja impresa
+
+Con la API que admite notas por línea, puede usar `items[].nota` en
+`issue()`, `issueAndArchive()` o al crear un borrador:
+
+```ts
+const sale: DteRequest = {
+  tipoDte: "01",
+  items: [
+    { descripcion: "Café", cantidad: 1, precioUni: 2.5, nota: "Sin azúcar" },
+    { productId: "a1b2c3d4-e5f6-4789-8abc-1234567890ab", cantidad: 1, nota: "" },
+  ],
+};
+```
+
+La nota se imprime debajo del producto en el PDF de Facta, en carta, ticket y
+plantillas personalizadas. **No se firma ni se envía a Hacienda**; tampoco
+aparece en el Archivo DTE ni en el enlace al JSON. Una hoja reconstruida solo
+desde el JSON fiscal no tendrá las notas. Cada nota admite hasta 300
+caracteres y 3 saltos de línea, sin otros caracteres de control. Si el producto
+del catálogo que puede leer la llave tiene una nota predeterminada, omita
+`nota` para heredarla o envíe `""` para quitarla de esta venta.
+
+En el flujo de dos pasos, omita las notas en `prepare` (la API las rechaza en
+esa ruta). Envíe `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, una
+entrada por cada línea preparada y en el mismo orden, sin modificar
+`prepared.documento`. Si el producto tiene una nota predeterminada, prepare
+con los datos fiscales completos de la línea, sin `productId`. Esta función
+requiere la actualización correspondiente de la API; una versión anterior
+puede ignorar la nota.
+
 ### Ejemplos tipados por DTE
 
 Los ejemplos completos están en [examples/dte-types.ts](examples/dte-types.ts).
@@ -572,6 +603,8 @@ const dte = await facta.issue({
   items: [{ descripcion: "Equipo", cantidad: 1, precioUni: 125 }],
 }, { idempotencyKey: "pedido-ERP-1042" });
 ```
+
+El `codigo` de cada línea y las `observaciones` del documento viajan en el documento firmado y se imprimen en la representación gráfica de Facta (el PDF y el ticket): la carta lleva una columna «Código» propia (una línea sin código muestra «—»; si ninguna línea trae código, la columna no aparece), el ticket de 58 / 80 mm imprime el código junto a la descripción, y los dos imprimen «Observaciones» cuando el campo no va vacío. Con `productId` se usa el código del producto del catálogo. Un documento sin códigos ni observaciones se imprime como siempre; las hojas de donación (15), retención (07) y evento de retorno no imprimen el código.
 
 ## Clientes, productos y sincronización
 
