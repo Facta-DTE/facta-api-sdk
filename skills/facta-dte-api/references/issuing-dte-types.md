@@ -35,6 +35,14 @@ years; only for credit), `periodo` (only with `condicionOperacion` 2),
 `formaPago` (`"01"` = efectivo), `observaciones`. Payment has its own rules; read
 the next section before sending any of it.
 
+Two fields are also printed on Facta's graphical representation (PDF and ticket):
+a line's `codigo` (letter: a separate «Código» column, «—» for a line without a code, no
+column when no line has one; ticket: beside the description; with `productId` the catalogue
+product's code is used) and `observaciones` (printed as «Observaciones» below the lines on
+letter and ticket, nothing when empty). Both are already in the signed JSON; printing them
+changes no request and no schema. Donation (15), retention (07) and return-event sheets do
+not print the code.
+
 ### Payment (`formaPago`, `pagos`, credit)
 
 Payment is **not sent anywhere else**: it travels in the same body and becomes

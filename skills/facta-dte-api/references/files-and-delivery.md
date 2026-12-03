@@ -49,6 +49,9 @@ console.log(file.jsonFormat, original.jsonFormat);                      // "arch
 
 ## PDF and ticket
 
+- Both print each line's `codigo` (letter: a «Código» column, «—» when a line has none and no
+  column when none has; ticket: beside the description) and the document's `observaciones`
+  («Observaciones», nothing when empty). They come from the request; nothing to configure.
 - The sealed result already carries the letter-size PDF in `representacionGrafica`
   (base64, `null` when it could not be drawn). Later:
   `downloadDocument(code, "pdf")`.
