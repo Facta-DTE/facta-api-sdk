@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.0-beta.1 (2026-12-03)
+
+**Pre-release.** Published to npm under the `beta` dist-tag only; `latest` stays on 0.6.0. Install with `npm i @facta-dte/api@beta`. `nota` needs the per-line notes API: on staging now, on production with the next API promotion; an older API ignores the field.
 
 ### Added
 
