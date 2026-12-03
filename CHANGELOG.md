@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-No changes yet.
+- **`LineItem.nota?: string`** (also on `NonTaxedLine`): optional text printed below the line on Facta's PDF, never in the signed DTE, Archivo DTE, JSON link or Hacienda transmission. Up to 300 characters and 3 line breaks; an empty string overrides a catalog product's default note for this sale. The SDK forwards both text and empty strings in issue and draft requests.
+- **`SignOptions.items`** accepts note-only entries aligned with the prepared document's lines; `prepare` refuses notes on the API, so never put them in the canonical document. Requires the matching per-line notes API update. No release until that API is in production.
 
 ## 0.6.0 (2026-11-14)
 

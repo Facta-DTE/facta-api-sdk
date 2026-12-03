@@ -153,6 +153,7 @@ import type {
   RecoverServerPendingReport,
   RetryResult,
   IssueResult,
+  LineItem,
   ManagedDocumentCopy,
   ManagedStorageReceipt,
   ManagedStorageStatus,
@@ -303,6 +304,11 @@ export interface DebugOptions {
 export interface SignOptions extends CallOptions {
   /** Per-sale values and template choice for the graphical representation of the signed document. */
   representacion?: Representation;
+  /**
+   * Sheet-only notes in the prepared document's line order, one entry per line.
+   * Supply an empty object for lines without notes. Never edit the prepared document.
+   */
+  items?: ReadonlyArray<Pick<LineItem, "nota">>;
 }
 
 export interface CallOptions {
@@ -2341,11 +2347,12 @@ export class Facta {
    * canonical hash, so a single altered cent is refused instead of signed.
    */
   async sign(prepared: PreparedDte, options: SignOptions = {}): Promise<IssueResult> {
-    const { representacion, ...call } = options;
+    const { representacion, items, ...call } = options;
     return await this.#guard(await this.#request<IssueResult>("POST", "/v1/dte/sign", {
       prepareToken: prepared.prepareToken,
       documento: prepared.documento,
       ...(representacion === undefined ? {} : { representacion }),
+      ...(items === undefined ? {} : { items }),
     }, call), []);
   }
 

@@ -63,13 +63,26 @@ validation_failed` (nothing spent): never "send the payment another way", drop
 
 ```ts
 { descripcion?: string; cantidad: number; precioUni?: number; productId?: string;
-  codigo?: string | null; tipoItem?: 1 | 2 | 3 | 4; uniMedida?: number;
+  codigo?: string | null; nota?: string; tipoItem?: 1 | 2 | 3 | 4; uniMedida?: number;
   numeroDocumento?: string }
 ```
 
 - Either describe the line (`descripcion` + `precioUni`) or reference a catalog
   product with `productId` (then those fields complete from the catalog; explicit
   ones win). See [catalog.md](catalog.md).
+- `nota?: string` prints below the product on Facta's sheet (letter, ticket,
+  custom templates). At most 300 characters and 3 line breaks, no other control
+  characters. It is never signed, transmitted to Hacienda, or included in the
+  Archivo DTE or JSON link. A sheet reconstructed from the fiscal JSON alone
+  has no notes.
+- When a readable catalog product has a default note, omission inherits it;
+  sending `nota: ""` clears it for this sale. The SDK sends notes unchanged;
+  this feature requires the matching API deployment.
+- On a two-step issue, omit `nota` in `prepare` (it is refused there). Supply
+  `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, exactly one entry
+  per prepared line, in order. Do not edit `prepared.documento`. For a product
+  with a default note, prepare using the complete fiscal line without
+  `productId`.
 - `cantidad` > 0 and `precioUni` ≥ 0, up to 8 decimals; they are signed as given.
 - `tipoItem`: 1 bien, 2 servicio, 3 ambos, 4 otro (default 2). `uniMedida`:
   59 = unidad (default).
@@ -90,7 +103,7 @@ do not declare the first three, so use a direct HTTP call for them. Sending a ty
 
 A charge (+) or credit (−) that does not affect the tax base (Manual Funcional
 v2.0 §XII) is its own line on 01, 03, 05, 06 and 11:
-`{ descripcion, noGravado, tipoItem, codigo? }` (`NonTaxedLine`; `tipoItem`
+`{ descripcion, noGravado, tipoItem, codigo?, nota? }` (`NonTaxedLine`; `tipoItem`
 required, never defaulted). It moves only `resumen.totalNoGravado` and
 `totalPagar` (VAT, subtotal, discounts and withholding bases unchanged), cannot
 carry `cantidad`/`precioUni`/`montoDescu`/`tipoVenta`/`productId` (`uniMedida`
