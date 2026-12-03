@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-No changes yet.
+### Documentation
+
+- Documented that `LineItem.codigo` and `DteRequest.observaciones` are printed on Facta's graphical representation: a «Código» column on the letter (a line without a code shows «—»; the column is absent when no line has one), the code beside the description on the 58 / 80 mm ticket, and «Observaciones» on both when not empty. JSDoc on both fields, the README, the agent skill (`issuing-dte-types`, `files-and-delivery`). No code, type or API behaviour change.
 
 ## 0.6.0 (2026-11-14)
 

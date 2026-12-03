@@ -67,6 +67,13 @@ export interface LineItem {
   productId?: string;
   /** 05/06: target document number when the note corrects multiple documents. */
   numeroDocumento?: string;
+  /**
+   * The line's own code (a SKU or your system's code). It travels in the signed document
+   * (`cuerpoDocumento[].codigo`) and Facta's printed representation (the PDF and the ticket) shows it:
+   * a «Código» column on the letter (a line without a code shows «—»; the column is absent when no
+   * line has a code) and beside the description on the 58 / 80 mm ticket. With `productId`, the
+   * catalogue product's code is used. A document with no codes prints as before.
+   */
   codigo?: string | null;
   tipoItem?: 1 | 2 | 3 | 4;
   uniMedida?: number;
@@ -312,6 +319,11 @@ interface DteRequestBase {
    * about it as `campo_desconocido`.
    */
   descuentoGlobal?: GlobalDiscount | null;
+  /**
+   * Free text for the document (up to 3000 characters). It travels in the signed document
+   * (`resumen.observaciones`) and Facta's printed representation shows it as «Observaciones» below the
+   * lines, on the letter and on the 58 / 80 mm ticket; nothing is printed when it is empty or `null`.
+   */
   observaciones?: string | null;
 }
 

@@ -146,6 +146,8 @@ Preparation reserves a control number. The prepared document and token must be p
 
 The exported TypeScript types include `DteRequest`, `IssueResult`, `PreparedDte`, `DocumentStatus`, `InvalidationRequest`, `InvalidationResult`, `DteType`, `Recipient`, `Address`, `LineItem`, `Totals`, and `DtePage`. DTE request types form a union keyed by the unchanged `tipoDte` field, covering `"01"`, `"03"`, `"05"`, `"06"`, `"11"`, and `"14"`.
 
+A line's `codigo` and the document's `observaciones` are part of the signed document and are printed on Facta's graphical representation (the PDF and the ticket): the letter has a separate «Código» column (a line without a code shows «—»; the column is absent when no line has one), the 58 / 80 mm ticket prints the code beside the description, and both print «Observaciones» when the field is not empty. With `productId`, the catalogue product's code is used. Nothing changes for a document without codes or observations, and the donation (15), retention (07) and return-event sheets do not print the code.
+
 The type system helps construct payloads but does not replace server-side tax validation. The SDK has no local VAT engine and does not infer fiscal totals. For a catalog-backed price, the item's VAT basis must match the DTE type; provide an explicit `precioUni` in the document's expected basis to override the catalog price.
 
 ## Catalog and destination snapshots
