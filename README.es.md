@@ -573,6 +573,8 @@ const dte = await facta.issue({
 }, { idempotencyKey: "pedido-ERP-1042" });
 ```
 
+El `codigo` de cada línea y las `observaciones` del documento viajan en el documento firmado y se imprimen en la representación gráfica de Facta (el PDF y el ticket): la carta lleva una columna «Código» propia (una línea sin código muestra «—»; si ninguna línea trae código, la columna no aparece), el ticket de 58 / 80 mm imprime el código junto a la descripción, y los dos imprimen «Observaciones» cuando el campo no va vacío. Con `productId` se usa el código del producto del catálogo. Un documento sin códigos ni observaciones se imprime como siempre; las hojas de donación (15), retención (07) y evento de retorno no imprimen el código.
+
 ## Clientes, productos y sincronización
 
 Los clientes y productos se mantienen desde la aplicación web (y con su
