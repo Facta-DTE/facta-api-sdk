@@ -150,6 +150,35 @@ A line's `codigo` and the document's `observaciones` are part of the signed docu
 
 The type system helps construct payloads but does not replace server-side tax validation. The SDK has no local VAT engine and does not infer fiscal totals. For a catalog-backed price, the item's VAT basis must match the DTE type; provide an explicit `precioUni` in the document's expected basis to override the catalog price.
 
+### Per-line notes on the printed representation
+
+With an API deployment supporting line notes, use `items[].nota` on
+`issue()`, `issueAndArchive()` or a draft request:
+
+```ts
+const sale: DteRequest = {
+  tipoDte: "01",
+  items: [
+    { descripcion: "Café", cantidad: 1, precioUni: 2.5, nota: "Sin azúcar" },
+    { productId: "a1b2c3d4-e5f6-4789-8abc-1234567890ab", cantidad: 1, nota: "" },
+  ],
+};
+```
+
+The note prints below its product on Facta's PDF (letter, ticket and custom
+templates). It is **never signed** or sent to Hacienda, and is absent from the
+Archivo DTE and the JSON link. A sheet rebuilt from the fiscal JSON alone has no
+notes. The API accepts at most 300 characters and 3 line breaks per note, with
+no other control characters. If a resolvable catalog product has a default
+note, omit `nota` to inherit it or send `""` to clear it for this sale.
+
+In a two-step flow, omit notes from `prepare` (the API refuses them there).
+Send `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, one entry per
+prepared line, in order; never change `prepared.documento`. When the catalog
+product has a default note, prepare with the complete fiscal line instead of
+`productId`. This feature requires the matching API update; the SDK forwards
+the note, but an older server may ignore it.
+
 ## Catalog and destination snapshots
 
 `syncDestinations()` decrypts the published destinations snapshot in memory using `unlockKey`. It does not create or update server records and does not write artifacts to storage destinations. Since 0.6 there is no catalog snapshot: `customerId` / `productId` are resolved by the server, and the catalog reads call the API.

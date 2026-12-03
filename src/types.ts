@@ -58,6 +58,13 @@ export interface ExcludedSubjectRecipient {
 export interface LineItem {
   /** Optional when productId resolves this field (locally, or on the server for a readable-catalog key). */
   descripcion?: string;
+  /**
+   * Optional per-line note printed on Facta's graphical representation (RG), never signed or
+   * transmitted to Hacienda. At most 300 characters and 3 line breaks; no control characters.
+   * If the resolved catalog product has a default note, omitting this field inherits it and
+   * sending an empty string clears it for this sale. Use this on issue or drafts, not prepare.
+   */
+  nota?: string;
   cantidad: number;
   /** FE (01): VAT INCLUDED. CCF (03): VAT EXCLUDED. The official schemas
    * differ and the server does not guess. */
@@ -122,6 +129,8 @@ export interface LineItem {
 export interface NonTaxedLine {
   /** What the charge or credit is («Capital», «Reembolso de gastos de envío»). */
   descripcion: string;
+  /** Sheet-only note, with the same limits as {@link LineItem.nota}. */
+  nota?: string;
   /** Positive: charge. Negative: credit (abono). Not zero, at most 8 decimals. */
   noGravado: number;
   /** Required, never defaulted (Hacienda's item-type catalogue): 1 bien, 2 servicio, 3 ambos. */

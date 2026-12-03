@@ -524,6 +524,37 @@ reemplaza la validación de Hacienda. Los documentos `05` y `06` requieren
 aplica al `06`, y `aplicarReteRenta` solo al `14`. El detalle de restricciones
 fiscales sigue en el [contrato OpenAPI publicado](https://hcnvknpsbadplnfcflxx.supabase.co/functions/v1/api-v1/v1/openapi.json).
 
+### Notas por línea en la hoja impresa
+
+Con la API que admite notas por línea, puede usar `items[].nota` en
+`issue()`, `issueAndArchive()` o al crear un borrador:
+
+```ts
+const sale: DteRequest = {
+  tipoDte: "01",
+  items: [
+    { descripcion: "Café", cantidad: 1, precioUni: 2.5, nota: "Sin azúcar" },
+    { productId: "a1b2c3d4-e5f6-4789-8abc-1234567890ab", cantidad: 1, nota: "" },
+  ],
+};
+```
+
+La nota se imprime debajo del producto en el PDF de Facta, en carta, ticket y
+plantillas personalizadas. **No se firma ni se envía a Hacienda**; tampoco
+aparece en el Archivo DTE ni en el enlace al JSON. Una hoja reconstruida solo
+desde el JSON fiscal no tendrá las notas. Cada nota admite hasta 300
+caracteres y 3 saltos de línea, sin otros caracteres de control. Si el producto
+del catálogo que puede leer la llave tiene una nota predeterminada, omita
+`nota` para heredarla o envíe `""` para quitarla de esta venta.
+
+En el flujo de dos pasos, omita las notas en `prepare` (la API las rechaza en
+esa ruta). Envíe `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, una
+entrada por cada línea preparada y en el mismo orden, sin modificar
+`prepared.documento`. Si el producto tiene una nota predeterminada, prepare
+con los datos fiscales completos de la línea, sin `productId`. Esta función
+requiere la actualización correspondiente de la API; una versión anterior
+puede ignorar la nota.
+
 ### Ejemplos tipados por DTE
 
 Los ejemplos completos están en [examples/dte-types.ts](examples/dte-types.ts).

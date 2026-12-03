@@ -152,3 +152,42 @@ Deno.test("PDF and ticket downloads expose the applied template from X-Facta-Pla
   assertEquals((await client(answer("not a tag!")).downloadDocument(cg, "pdf")).plantilla, undefined);
   assertEquals((await client(answer("letter-clasica")).downloadDocument(cg, "json")).plantilla, undefined);
 });
+
+Deno.test("issue and draft operations preserve line notes, including an empty catalog override", async () => {
+  const request: DteRequest = {
+    tipoDte: "01",
+    items: [
+      { descripcion: "Café", cantidad: 1, precioUni: 2.5, nota: "Sin azúcar\nPara llevar" },
+      { productId: "a1b2c3d4-e5f6-4789-8abc-1234567890ab", cantidad: 1, nota: "" },
+      { descripcion: "Té", cantidad: 1, precioUni: 1 },
+    ],
+  };
+  const draftId = "6fd3f134-458e-4916-84e8-890c293f1716";
+  const draft = { borradorId: draftId, estado: "pendiente", version: 1 };
+  const { fetch, calls } = fakeFetch([
+    { status: 200, body: SEALED },
+    { status: 201, body: draft },
+    { status: 200, body: { ...draft, version: 2 } },
+    { status: 200, body: { ...SEALED, borradorId: draftId } },
+  ]);
+  const facta = client(fetch);
+  await facta.issue(request);
+  await facta.createDraft({ ...request });
+  await facta.updateDraft(draftId, 1, { ...request });
+  await facta.issueDraft(draftId, 2, request);
+  assertEquals(calls.length, 4);
+  for (const call of calls) assertEquals(JSON.parse(call.body!).items, request.items);
+});
+
+Deno.test("sign sends positional notes beside the unchanged prepared document, never inside it", async () => {
+  const { fetch, calls } = fakeFetch([{ status: 200, body: SEALED }]);
+  const documento = { cuerpoDocumento: [{ numItem: 1, descripcion: "Café" }, { numItem: 2, descripcion: "Té" }] };
+  const prepared = {
+    estado: "preparado" as const, codigoGeneracion: SEALED.codigoGeneracion, numeroControl: SEALED.numeroControl,
+    tipoDte: "01" as const, ambiente: "00" as const, totales: {} as never, documento, prepareToken: "tok",
+  };
+  const items = [{ nota: "Sin azúcar" }, {}];
+  await client(fetch).sign(prepared, { items });
+  assertEquals(JSON.parse(calls[0].body!), { prepareToken: "tok", documento, items });
+  assertEquals(prepared.documento, documento);
+});
