@@ -4,7 +4,7 @@
 
 ## [0.8.0] - 2026-12-04
 
-**Rollout note.** Production ships with the WebSocket stream OFF at first. Webhooks (`handleWebhook`), `listEvents` and catch-up work now. `subscribeEvents` works once the server announces `capabilities.billingEventStream` in `/v1/status`; until then it does NOT fall back to polling: it throws `FactaError` `event_stream_unsupported` (status 501) before opening anything, so poll `listEvents` (or use a webhook) in the meantime.
+**Live events.** Webhooks (`handleWebhook`), `listEvents` and catch-up work against any API with `capabilities.billingEvents`. `subscribeEvents` works once the server announces `capabilities.billingEventStream` in `/v1/status`; without it, it does NOT fall back to polling: it throws `FactaError` `event_stream_unsupported` (status 501) before opening anything, so use `listEvents` or a webhook against such a server.
 
 Needs the API with batch reads and billing events (once it reaches production). Every addition is gated on `capabilities.batchReads` / `capabilities.billingEvents` and throws a typed local error (`batch_reads_unsupported`, `billing_events_unsupported`) **before sending anything** on an older API. Nothing existing changes or is deprecated.
 

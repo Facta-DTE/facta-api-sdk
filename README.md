@@ -9,7 +9,7 @@ Read the [Spanish README](README.es.md). The full [method reference](guides/refe
 **Version selection:** This source checkout is release `0.8.0`, the stable version (npm `latest`): `npm i @facta-dte/api`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
 
 
-> **Live events:** `subscribeEvents` needs `capabilities.billingEventStream` in `/v1/status`; production starts with the stream off, so until it is announced `subscribeEvents` throws `event_stream_unsupported` (no automatic polling fallback). Webhooks and `listEvents` work now.
+> **Live events:** `subscribeEvents` needs `capabilities.billingEventStream` in `/v1/status`; without it, it throws `event_stream_unsupported` (no automatic polling fallback). Webhooks and `listEvents` do not need it.
 
 **Endpoint selection:** `FACTA_PRODUCTION_BASE_URL` names the production endpoint used by default. Use `baseUrl: FACTA_STAGING_BASE_URL` to opt into staging, or provide a custom endpoint. An official PHP SDK is also available at [`facta-dte/api`](https://github.com/Facta-DTE/facta-api-sdk-php).
 
