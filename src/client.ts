@@ -66,14 +66,26 @@ import {
   parseBillingEvent,
 } from "./billing-events.ts";
 import {
+  type EventSocket,
+  type EventSocketFactory,
+  type EventSubscription,
+  type EventTicket,
+  runEventStream,
+  type SubscribeEventsOptions,
+} from "./event-stream.ts";
+import {
   type Draft,
   type DraftInput,
   type DraftChangesPage,
+  type DraftInclude,
+  type DraftsBatch,
   type DraftPage,
   type ListDraftsChangedOptions,
   type ListDraftsOptions,
   draftBody,
   draftChangesPageOf,
+  draftIdsPerCall,
+  draftsBatchOf,
   draftIncludeParam,
   draftOf,
   draftPageOf,
@@ -3098,6 +3110,42 @@ export class Facta {
     }));
   }
 
+  /**
+   * Read drafts of this key by id: ONE call per 100 ids (50 with `include: ["contenido"]`, 25 with `["dte"]`).
+   * Unlike the changed-since read it returns a draft a person holds open with its real state. An id that does not
+   * exist or belongs to another key goes to `noEncontrados`, never an error. Needs `draft` (+ `download` with `dte`).
+   * `getDraft` stays the natural call for ONE draft.
+   * @throws FactaError `batch_reads_unsupported` without `capabilities.batchReads`.
+   */
+  async getDrafts(ids: readonly string[], options: { include?: readonly DraftInclude[]; signal?: AbortSignal } = {}): Promise<DraftsBatch> {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new TypeError("Every id must be a draft id (UUID).");
+      const key = id.toLowerCase();
+      if (!seen.has(key)) { seen.add(key); unique.push(key); }
+    }
+    if (unique.length === 0) return { drafts: [], noEncontrados: [] };
+    await this.#requireBatchReads(options.signal);
+    const perCall = draftIdsPerCall(options.include);
+    const drafts: Draft[] = [];
+    const noEncontrados: string[] = [];
+    for (let start = 0; start < unique.length; start += perCall) {
+      throwIfAborted(options.signal);
+      const chunk = await this.#draftsChunk(unique.slice(start, start + perCall), options.include, options.signal);
+      drafts.push(...chunk.drafts);
+      noEncontrados.push(...chunk.noEncontrados);
+    }
+    return { drafts, noEncontrados };
+  }
+
+  async #draftsChunk(ids: string[], include: readonly DraftInclude[] | undefined, signal?: AbortSignal, onHeaders?: (headers: Headers) => void): Promise<DraftsBatch> {
+    const query = new URLSearchParams({ ids: ids.join(",") });
+    const param = draftIncludeParam(include);
+    if (param !== undefined) query.set("include", param);
+    return draftsBatchOf(await this.#request<unknown>("GET", `/v1/drafts?${query}`, undefined, { ...(signal ? { signal } : {}), ...(onHeaders ? { onHeaders } : {}) }));
+  }
+
   /** Every page of `listDraftsChangedSince` from a checkpoint; store the `checkpoint` of the last page you handled. */
   async *draftChanges(checkpoint: string, options: ListDraftsChangedOptions = {}): AsyncGenerator<DraftChangesPage, void, void> {
     let from = checkpoint;
@@ -3219,6 +3267,61 @@ export class Facta {
     return handled;
   }
 
+  /**
+   * Follow billing events live over the WebSocket hint channel, with an authoritative catch-up from YOUR cursor.
+   *
+   * The socket only says «something changed»; the source of truth is `GET /v1/eventos`, read on every connect,
+   * 15 minutes apart even when the socket looks healthy, and after each hint (debounced). The cursor is saved with
+   * `cursorStore.set` only after `onEvent` succeeded for the page, so a lost hint or a crash replays, never skips:
+   * delivery is at least once, dedupe on `eventId`. Reconnects use a fresh ticket and jittered backoff (1 to 60 s,
+   * `Retry-After` honoured); it stops, and reports through `onError` and `stopped`, on 401/403, `access_revoked`,
+   * an expired cursor or an unsupported server. `enrich` (default true) reads documents and drafts in batches;
+   * `enrich: false` makes no extra request.
+   *
+   * **Server-side only.** The ticket is a bearer secret and your API key never belongs in a browser: never forward a
+   * ticket, or this subscription, to a client. Needs a `WebSocket` (Node 22+, Deno, Bun) or `options.webSocket`.
+   *
+   * @throws FactaError `event_stream_unsupported` / `billing_events_unsupported` (nothing opened) when the server
+   * does not advertise `capabilities.billingEventStream` / `billingEvents`.
+   */
+  async subscribeEvents(options: SubscribeEventsOptions): Promise<EventSubscription> {
+    if (typeof options?.onEvent !== "function") throw new TypeError("subscribeEvents requires onEvent.");
+    if (typeof options.cursorStore?.get !== "function" || typeof options.cursorStore.set !== "function") throw new TypeError("subscribeEvents requires a cursorStore with get and set.");
+    const factory: EventSocketFactory | undefined = options.webSocket ?? (typeof WebSocket === "function"
+      ? (url, protocols) => new WebSocket(url, protocols) as unknown as EventSocket
+      : undefined);
+    if (factory === undefined) throw new TypeError("No WebSocket available: pass options.webSocket (for example from the `ws` package).");
+    const capabilities = await this.#statusCapabilities(options.signal);
+    const events = capabilities["billingEvents"];
+    if (typeof events !== "number" || events < 1) throw new FactaError("billing_events_unsupported", "This API server does not advertise capabilities.billingEvents.", 501);
+    const stream = capabilities["billingEventStream"];
+    if (typeof stream !== "number" || stream < 1) throw new FactaError("event_stream_unsupported", "This API server does not advertise capabilities.billingEventStream; use listEvents or a webhook.", 501);
+    const enrich: EnrichOptions = {
+      ...(options.enrich !== undefined ? { enrich: options.enrich } : {}),
+      ...(options.includeDte !== undefined ? { includeDte: options.includeDte } : {}),
+    };
+    return runEventStream({
+      ticket: (filters, signal) => withRetryAfter((onHeaders) => this.#eventTicket(filters, signal, onHeaders)),
+      list: (listOptions) => this.listEvents(listOptions),
+      process: async (batch, deliver) => {
+        await this.processEvents(batch, { ...enrich, onEvent: deliver });
+      },
+    }, factory, options);
+  }
+
+  async #eventTicket(filters: NonNullable<SubscribeEventsOptions["filters"]>, signal: AbortSignal, onHeaders: (headers: Headers) => void): Promise<EventTicket> {
+    const body: Record<string, unknown> = {};
+    if (filters.events?.length) body["eventos"] = [...filters.events];
+    if (filters.tiposDte?.length) body["tiposDte"] = [...filters.tiposDte];
+    if (filters.origins?.length) body["origenes"] = [...filters.origins];
+    if (filters.includeDrafts !== undefined) body["incluirBorradores"] = filters.includeDrafts;
+    const value = await this.#request<unknown>("POST", "/v1/eventos/ticket", body, { signal, onHeaders });
+    if (!isRecord(value) || typeof value.ticket !== "string" || typeof value.url !== "string" || !/^wss?:\/\//.test(value.url)) {
+      throw new FactaError("internal_error", "La respuesta del ticket de eventos no tiene la forma esperada.", 502);
+    }
+    return { ticket: value.ticket, url: value.url, head: typeof value.head === "string" ? value.head : null };
+  }
+
   /** `GET /v1/status` capabilities, cached for this client (a transient failure is not cached). */
   #statusCaps: Promise<Record<string, unknown>> | undefined = undefined;
   async #statusCapabilities(signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -3242,17 +3345,7 @@ export class Facta {
     return {
       supported: async () => (await this.#statusCapabilities(signal))["batchReads"] === true,
       documents: (codes, includeDte) => withRetryAfter((onHeaders) => this.#documentsChunk(codes, includeDte, signal, onHeaders)),
-      drafts: async (sinceIso, includeDte, maxPages) => {
-        const drafts: Draft[] = [];
-        let from = sinceIso;
-        for (let page = 1; page <= maxPages; page++) {
-          const read = await withRetryAfter((onHeaders) => this.#draftChangesPage(from, { limit: includeDte ? 25 : 200, ...(includeDte ? { include: ["dte"] as const } : {}), ...(signal ? { signal } : {}) }, onHeaders));
-          drafts.push(...read.drafts);
-          if (!read.hasMore || read.next === null) return { drafts, complete: true };
-          from = read.next;
-        }
-        return { drafts, complete: false };
-      },
+      drafts: (ids, includeDte) => withRetryAfter((onHeaders) => this.#draftsChunk(ids, includeDte ? ["dte"] : undefined, signal, onHeaders)),
       now: () => new Date(),
       random: () => Math.random(),
     };

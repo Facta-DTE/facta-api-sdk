@@ -73,6 +73,7 @@ Everything else is final for that request.
 | `catalog_cursor_expired` | 410 | Catalogue cursor expired → read from the first page. |
 | `event_cursor_expired` | 410 | `listEvents` cursor older than the 30 days kept → thrown as `EventCursorExpiredError`; list documents again, continue from `error.head`. |
 | `batch_reads_unsupported` | 501 (local) | Server lacks `capabilities.batchReads`; nothing was sent. Use the per-document methods. |
+| `event_stream_unsupported` | 501 (local) | Server lacks `capabilities.billingEventStream`; `subscribeEvents` opened nothing. Use `listEvents` or a webhook. |
 | `billing_events_unsupported` | 501 (local) | Server lacks `capabilities.billingEvents`; nothing was sent. |
 | `data_grant_unavailable` | 503 | The server could not open the key's catalogue access right now → retry shortly. |
 | `data_grant_revoked` | 403 | The owner removed the key's catalogue access → ask them to restore it. |

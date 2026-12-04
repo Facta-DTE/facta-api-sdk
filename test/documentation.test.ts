@@ -76,6 +76,8 @@ Deno.test("method reference covers every public Facta client method", () => {
     "enrichEvents",
     "processEvents",
     "handleWebhook",
+    "getDrafts",
+    "subscribeEvents",
   ];
 
   for (const method of publicMethods) {
@@ -88,7 +90,7 @@ Deno.test("method reference covers every public Facta client method", () => {
       `Expected the method reference to document ${method}`,
     );
   }
-  assert(publicMethods.length === 71, "Update the method coverage list with the public API");
+  assert(publicMethods.length === 73, "Update the method coverage list with the public API");
 });
 
 Deno.test("package Markdown links resolve to files or in-page anchors", async () => {

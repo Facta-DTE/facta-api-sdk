@@ -110,33 +110,49 @@ Deno.test("a code repeated across events is read once; all its events share the 
   assertEquals(outcomes.map((o) => o.enrichment), ["ok", "ok"]);
 });
 
-Deno.test("draft events cost ONE drafts read per group, with documents one more; never per event", async () => {
+Deno.test("draft events cost one ?ids= read per 100 draft ids, with documents one more; never per event", async () => {
   const { facta, nonStatus } = harness((call) => {
     if (call.path === "/v1/drafts") {
-      return json({
-        borradores: [1, 2, 3].map((n) => ({ borradorId: uuid(2000 + n), version: 2, estado: "emitido" })),
-        siguiente: null, cambiadosHasta: "opaque-1",
-      });
+      const ids = (new URLSearchParams(call.search).get("ids") ?? "").split(",");
+      return json({ borradores: ids.filter((id) => id !== uuid(2003)).map((id) => ({ borradorId: id, version: 2, estado: "en_revision" })), noEncontrados: ids.includes(uuid(2003)) ? [uuid(2003)] : [] });
     }
     return docsRoute(call);
   });
-  const events = [typed(docEvent(1)), typed(docEvent(2)), ...[1, 2, 3].map((n) => typed(draftEvent(n, "2026-12-03T10:00:05.000Z")))];
+  const events = [typed(docEvent(1)), typed(docEvent(2)), ...[1, 2, 3].map((n) => typed(draftEvent(n)))];
   const outcomes = await facta.enrichEvents(events);
   assertEquals(nonStatus().length, 2);
   const drafts = nonStatus().find((c) => c.path === "/v1/drafts")!;
-  assertEquals(new URLSearchParams(drafts.search).get("cambiadosDesde"), "2026-12-03T10:00:04.999Z");
-  assertEquals(new URLSearchParams(drafts.search).get("limite"), "200");
-  assertEquals(outcomes.map((o) => o.enrichment), ["ok", "ok", "ok", "ok", "ok"]);
-  assertEquals((outcomes[2]!.data as { id: string }).id, uuid(2001));
+  assertEquals(new URLSearchParams(drafts.search).get("ids"), [uuid(2001), uuid(2002), uuid(2003)].join(","));
+  assert(!drafts.search.includes("cambiadosDesde"));
+  assertEquals(outcomes.map((o) => o.enrichment), ["ok", "ok", "ok", "ok", "unavailable"]);
+  assertEquals((outcomes[2]!.data as { id: string; state: string }).state, "en_revision");
+  assertEquals(outcomes[4]!.error?.code, "not_found");
 });
 
-Deno.test("a draft the delta does not show is unavailable, or retryable when it is brand new", async () => {
-  const { facta } = harness((call) => call.path === "/v1/drafts" ? json({ borradores: [], siguiente: null, cambiadosHasta: "c" }) : undefined);
-  const old = typed(draftEvent(1, "2020-01-01T00:00:00.000Z"));
-  const fresh = typed(draftEvent(2, new Date().toISOString()));
-  const [a, b] = await facta.enrichEvents([old, fresh]);
-  assertEquals([a!.enrichment, a!.error?.code], ["unavailable", "draft_not_in_delta"]);
-  assertEquals([b!.enrichment, b!.error?.code], ["retryable", "draft_not_visible_yet"]);
+Deno.test("205 draft events are 3 ids reads (100 each; 25 with the DTE)", async () => {
+  const route = (call: Call) => call.path === "/v1/drafts"
+    ? json({ borradores: (new URLSearchParams(call.search).get("ids") ?? "").split(",").map((id) => ({ borradorId: id, version: 1, estado: "pendiente" })), noEncontrados: [] })
+    : undefined;
+  const a = harness(route);
+  await a.facta.enrichEvents(Array.from({ length: 205 }, (_, i) => typed(draftEvent(i + 1))));
+  assertEquals(a.nonStatus().length, 3);
+  const b = harness(route);
+  await b.facta.enrichEvents(Array.from({ length: 60 }, (_, i) => typed(draftEvent(i + 1))), { includeDte: true });
+  assertEquals(b.nonStatus().length, 3);
+  assert(b.nonStatus().every((c) => c.search.includes("include=dte")));
+});
+
+Deno.test("getDrafts chunks by include, lowercases and dedupes, and reports noEncontrados", async () => {
+  const { facta, nonStatus } = harness((call) => call.path === "/v1/drafts"
+    ? json({ borradores: [{ borradorId: uuid(1), version: 1, estado: "emitido" }], noEncontrados: [uuid(2)] })
+    : undefined);
+  const result = await facta.getDrafts([uuid(1).toUpperCase(), uuid(1), uuid(2)]);
+  assertEquals([result.drafts.length, result.noEncontrados], [1, [uuid(2)]]);
+  assertEquals(new URLSearchParams(nonStatus()[0]!.search).get("ids"), `${uuid(1)},${uuid(2)}`);
+  await facta.getDrafts(Array.from({ length: 120 }, (_, i) => uuid(i + 1)), { include: ["contenido"] });
+  assertEquals(nonStatus().length, 4); // 1 + 3 (50 per call)
+  await assertRejects(() => facta.getDrafts(["nope"]), TypeError);
+  assertEquals(await facta.getDrafts([]), { drafts: [], noEncontrados: [] });
 });
 
 Deno.test("codes the server did not find are unavailable (not_found); the event is intact", async () => {
@@ -349,6 +365,7 @@ Deno.test("getDocuments / listDraftsChangedSince / confirmStorage without batchR
   for (const run of [
     () => facta.getDocuments([cgOf(1)]),
     () => facta.listDraftsChangedSince("2026-12-03T00:00:00Z"),
+    () => facta.getDrafts([uuid(1)]),
     () => facta.confirmStorage([{ generationCode: cgOf(1), where: "s3", sha256: "a".repeat(64) }]),
   ]) {
     const error = await assertRejects(run, FactaError);

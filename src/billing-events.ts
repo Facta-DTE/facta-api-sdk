@@ -4,7 +4,7 @@
 // never a receiver, an amount, a line or a file. The SDK can read the document or draft for you, and by
 // default it does so IN BATCHES: all the document codes of a group of events go in one
 // `GET /v1/dte?codigos=` call (100 per call, 25 with the Archivo DTE) and all the draft events of the group
-// in one `GET /v1/drafts?cambiadosDesde=` read, never one request per event. `enrich: false` makes none.
+// in one `GET /v1/drafts?ids=` call (100 per call, 25 with the DTE), never one request per event. `enrich: false` makes none.
 //
 // This module is pure: the network goes through `EnrichPorts`, so it is tested without a server.
 
@@ -253,13 +253,13 @@ export function eventPageOf(payload: unknown): EventPage {
 /**
  * - `ok`: `data` is the document row or draft read now.
  * - `disabled`: `enrich: false`; no request was made.
- * - `unavailable`: this key cannot read it (403), it is not there (404, `noEncontrados`, a draft the delta does not show), the event names no document (`no_subject`) or the server lacks the batch routes. Asking again will not change it.
- * - `retryable`: a 429, a 5xx, a network failure or a draft too new to show: the event is intact, call `enrichEvents` again later.
+ * - `unavailable`: this key cannot read it (403), it is not there (404, or `noEncontrados`, which also covers a draft of another key), the event names no document (`no_subject`) or the server lacks the batch routes. Asking again will not change it.
+ * - `retryable`: a 429, a 5xx or a network failure: the event is intact, call `enrichEvents` again later.
  */
 export type EnrichmentState = "ok" | "disabled" | "unavailable" | "retryable";
 
 export interface EnrichmentError {
-  /** A server error code, or `batch_reads_unsupported`, `no_subject`, `not_found`, `draft_not_visible_yet`, `draft_not_in_delta`. */
+  /** A server error code, or `batch_reads_unsupported`, `no_subject`, `not_found`. */
   code: string;
   status?: number;
   retryAfterSeconds?: number;
@@ -290,8 +290,6 @@ export interface EnrichOptions {
   maxAttempts?: number;
   /** Total time budget for retries, ms. Default 30 000. */
   deadlineMs?: number;
-  /** Most draft pages one group may read. Default 5 (200 drafts each). */
-  maxDraftPages?: number;
   signal?: AbortSignal;
   /** Replaces the wait between attempts (for tests). */
   sleep?: (ms: number) => Promise<void>;
@@ -302,16 +300,16 @@ export interface EnrichPorts {
   /** `capabilities.batchReads` of this server. May throw on a transient failure. */
   supported(): Promise<boolean>;
   documents(codes: string[], includeDte: boolean): Promise<{ documentos: DocumentRow[]; noEncontrados: string[] }>;
-  /** Drafts changed since an ISO instant, following pages up to `maxPages`. `complete` is false when the cap stopped it. */
-  drafts(sinceIso: string, includeDte: boolean, maxPages: number): Promise<{ drafts: Draft[]; complete: boolean }>;
+  /** `GET /v1/drafts?ids=`: these draft ids (at most 100, 25 with the DTE) with their real state, claimed ones included. */
+  drafts(ids: string[], includeDte: boolean): Promise<{ drafts: Draft[]; noEncontrados: string[] }>;
   now(): Date;
   random(): number;
 }
 
 export const ENRICH_DOCUMENTS_PER_CALL = 100;
 export const ENRICH_DOCUMENTS_WITH_DTE_PER_CALL = 25;
-/** A draft written within this many ms may not show in the delta yet (the server delivers the last two seconds on the next call). */
-const DRAFT_VISIBILITY_LAG_MS = 5_000;
+export const ENRICH_DRAFTS_PER_CALL = 100;
+export const ENRICH_DRAFTS_WITH_DTE_PER_CALL = 25;
 
 const TRANSIENT = new Set(["rate_limited", "service_unavailable", "mh_unreachable", "correlative_unavailable", "storage_unavailable", "data_grant_unavailable", "data_epoch_stale", "network_error", "idempotency_in_flight"]);
 const isTransient = (error: FactaError) => error.status === 429 || error.status >= 500 || error.status === 0 || TRANSIENT.has(error.code);
@@ -341,7 +339,7 @@ async function pool<T>(tasks: Array<() => Promise<T>>, concurrency: number): Pro
 }
 
 /**
- * Enrich a group of events in batches. One read per ≤100 document codes and one draft read per group, never
+ * Enrich a group of events in batches. One read per ≤100 document codes and one `GET /v1/drafts?ids=` per 100 draft ids, never
  * one per event. Returns one outcome per event, in the order given; an event is never dropped or masked by a
  * failed read.
  */
@@ -424,26 +422,23 @@ export async function enrichEvents(events: readonly BillingEvent[], ports: Enric
       }
     });
   }
-  if (draftIndex.size > 0) {
+  const draftIds = [...draftIndex.keys()];
+  const perDraftCall = includeDte ? ENRICH_DRAFTS_WITH_DTE_PER_CALL : ENRICH_DRAFTS_PER_CALL;
+  for (let start = 0; start < draftIds.length; start += perDraftCall) {
+    const chunk = draftIds.slice(start, start + perDraftCall);
     tasks.push(async () => {
-      const draftEvents = [...draftIndex.values()].flat().map((index) => events[index]!);
-      const earliest = Math.min(...draftEvents.map((event) => Date.parse(event.at)).filter(Number.isFinite));
-      const since = new Date((Number.isFinite(earliest) ? earliest : ports.now().getTime()) - 1).toISOString();
-      const result = await attempt(() => ports.drafts(since, includeDte, options.maxDraftPages ?? 5));
+      const result = await attempt(() => ports.drafts(chunk, includeDte));
       const fetchedAt = ports.now().toISOString();
       if (!result.ok) {
-        for (const indices of draftIndex.values()) settle(indices, { enrichment: result.state, error: result.error, fetchedAt });
+        for (const id of chunk) settle(draftIndex.get(id)!, { enrichment: result.state, error: result.error, fetchedAt });
         return;
       }
       const found = new Map(result.value.drafts.map((draft) => [draft.id.toLowerCase(), draft]));
-      for (const [id, indices] of draftIndex) {
+      for (const id of chunk) {
         const draft = found.get(id);
-        if (draft !== undefined) { settle(indices, { enrichment: "ok", data: draft, fetchedAt }); continue; }
-        // Not in the delta: too new to show yet, cut by the page cap, or a draft a person has open / that the delta leaves out.
-        const young = indices.some((index) => ports.now().getTime() - Date.parse(events[index]!.at) < DRAFT_VISIBILITY_LAG_MS);
-        if (young) settle(indices, { enrichment: "retryable", error: { code: "draft_not_visible_yet" }, fetchedAt });
-        else if (!result.value.complete) settle(indices, { enrichment: "retryable", error: { code: "draft_not_in_delta" }, fetchedAt });
-        else settle(indices, { enrichment: "unavailable", error: { code: "draft_not_in_delta" }, fetchedAt });
+        settle(draftIndex.get(id)!, draft !== undefined
+          ? { enrichment: "ok", data: draft, fetchedAt }
+          : { enrichment: "unavailable", error: { code: "not_found" }, fetchedAt });
       }
     });
   }

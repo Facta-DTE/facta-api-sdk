@@ -53,6 +53,8 @@ export type FactaErrorCode =
   | "batch_reads_unsupported"
   /** Raised locally (status 501) when the server does not advertise `capabilities.billingEvents`. */
   | "billing_events_unsupported"
+  /** Raised locally (status 501) when the server does not advertise `capabilities.billingEventStream` (the live channel). Use `listEvents` or a webhook. */
+  | "event_stream_unsupported"
   /** `listDocuments({ include: ["dte"] })` asked for more than 25 rows (HTTP 400). `details.maximo` is the cap. */
   | "include_limit_exceeded"
   | "validation_failed"

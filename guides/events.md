@@ -103,8 +103,8 @@ Each `EventOutcome` is `{ event, data?, enrichment, fetchedAt?, error? }`:
 |---|---|
 | `ok` | `data` is the document row (`ListedDte`) or the `Draft`, read now. |
 | `disabled` | `enrich: false`; no request was made. |
-| `unavailable` | Your key cannot read it (403), it is not there (`not_found`: unknown, foreign, or a draft the delta does not show), the event names no document (`no_subject`) or the server lacks `batchReads`. Asking again will not change it. |
-| `retryable` | A 429, a 5xx, a network failure or a draft too new to show (`draft_not_visible_yet`). The event is intact; enrich it again later. |
+| `unavailable` | Your key cannot read it (403), it is not there (`not_found`: unknown, or another key's draft), the event names no document (`no_subject`) or the server lacks `batchReads`. Asking again will not change it. |
+| `retryable` | A 429, a 5xx or a network failure. The event is intact; enrich it again later. |
 
 The event is never masked by a failed read. 429 is retried within `deadlineMs` (default 30 s, up to `maxAttempts`, default
 3, with jittered backoff and **`Retry-After` honoured**); a 403 or 404 is not retried. At most `concurrency` reads run at
@@ -112,8 +112,41 @@ once (default 2).
 
 Remember what `data` is: the **latest** state, not the state at the event's time; for `return.*`, `contingency.sealed` and
 `invalidation.sealed` it is the **target document**, not the event. A draft event is enriched with the key's own draft
-(`GET /v1/drafts?cambiadosDesde=`), so a draft another key owns is `unavailable`; a draft a person holds open in the app
-does not show in that read until released. Each read counts against the key's request ceiling.
+(`GET /v1/drafts?ids=`, one call per 100 ids), so a draft another key owns is `unavailable` (`not_found`); a draft a person holds open in the app comes back with its
+real state. Each read counts against the key's request ceiling.
+
+## Live events over the WebSocket
+
+```ts
+const subscription = await facta.subscribeEvents({
+  cursorStore: { get: () => db.getCursor(), set: (cursor) => db.saveCursor(cursor) }, // per key + filters + environment
+  filters: { events: ["dte.sealed", "dte.rejected"] },
+  onEvent: async (outcome) => { await commit(outcome); }, // throw to keep the cursor where it is
+  onError: (error) => log.warn(error),
+});
+// later: await subscription.close();   subscription.stopped resolves with { reason, error? }
+```
+
+The socket is a **hint channel**: it only says «something changed» (ids and states). A hint can be lost, so the source of
+truth is `GET /v1/eventos` from your own cursor, and the SDK reads it **on every connect, every 15 minutes even when the
+socket looks healthy, and after each hint** (debounced, one read per burst). The cursor is saved with `cursorStore.set`
+only after `onEvent` succeeded for a page, and only to a cursor read through the feed, so a later hint is never
+checkpointed over a gap. Delivery is at least once: a crash replays, never skips; dedupe on `eventId`. The first run, with an
+empty store, starts from now.
+
+- **Reconnecting.** A dropped socket, `4000 lease_expired` (the connection lives 24 hours), `1008 permissions_changed` and
+  `1013 slow_consumer` reconnect with a **fresh ticket** and jittered backoff (1 to 60 s); a 429 on the ticket waits at
+  least `Retry-After`. After each reconnect the SDK catches up before trusting any hint.
+- **Stopping.** `401` / `403`, `1008 access_revoked`, an expired cursor (`event_cursor_expired`, resync like `listEvents`)
+  and an unsupported server stop it for good: read `await subscription.stopped` (`reason`, `error`) and `onError`.
+- **Enrichment** works as above: default on, in batches, `enrich: false` makes no extra read.
+- **Runtime.** Uses the global `WebSocket` (Node 22+, Deno, Bun). Otherwise pass `webSocket: (url, protocols) => new WS(url, protocols)`
+  (for example the `ws` package). The ticket travels as a second subprotocol by default so it never appears in a URL
+  (`ticketIn: "url"` sends `?ticket=`).
+- **Server-side only.** The ticket is a bearer secret (60 seconds, one use) and your API key never belongs in a browser:
+  never forward a ticket, or this subscription, to a client. PHP and shared hosting should poll `listEvents` or use webhooks.
+- Needs `capabilities.billingEventStream`, announced only where the live channel is deployed. Without it `subscribeEvents`
+  throws `event_stream_unsupported` and opens nothing: use `listEvents` or a webhook.
 
 ## Prefer the list methods
 
@@ -124,7 +157,8 @@ methods cost a fixed number of calls instead of one per document:
 | Instead of a loop of… | Use |
 |---|---|
 | `getDocumentStatus(code)` | `getDocuments(codes)` (100 per call; also answers for rejected documents) |
-| `listDrafts()` + `getDraft(id)` | `listDraftsChangedSince(checkpoint, { include: ["dte"] })` |
+| `getDraft(id)` | `getDrafts(ids)` (100 per call) |
+| `listDrafts()` polling | `listDraftsChangedSince(checkpoint, { include: ["dte"] })` |
 | `downloadDocument(code, "json")` after a listing | `listDocuments({ include: ["dte"] })` / `getDocuments(codes, { include: ["dte"] })` |
 | `confirmDocumentStorage(code, …)` | `confirmStorage(items)` (100 per call) |
 

@@ -103,6 +103,7 @@ export {
   type Draft,
   type DraftInput,
   type DraftChangesPage,
+  type DraftsBatch,
   type DraftInclude,
   type DraftPage,
   type DraftState,
@@ -191,3 +192,13 @@ export {
   type ListEventsOptions,
   parseBillingEvent,
 } from "./src/billing-events.ts";
+export {
+  type CursorStore,
+  EVENT_STREAM_PROTOCOL,
+  type EventSocket,
+  type EventSocketFactory,
+  type EventSubscription,
+  type EventTicket,
+  type StopReason,
+  type SubscribeEventsOptions,
+} from "./src/event-stream.ts";

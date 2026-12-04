@@ -184,3 +184,26 @@ export function draftKey(key: unknown): string {
   if (typeof key !== "string" || key.trim() === "" || key.length > 200) throw new TypeError("The draft's idempotency key is required (up to 200 characters).");
   return key;
 }
+
+/** `getDrafts` answer: the drafts of this key found, in the order asked, and the ids that do not exist or are not this key's. */
+export interface DraftsBatch {
+  drafts: Draft[];
+  noEncontrados: string[];
+}
+
+/** Ids per `GET /v1/drafts?ids=` call: 100, 50 with `contenido` / `envelope`, 25 with `dte`. */
+export function draftIdsPerCall(include: readonly DraftInclude[] | undefined): number {
+  if (include?.includes("dte")) return 25;
+  if (include?.includes("contenido") || include?.includes("envelope")) return 50;
+  return 100;
+}
+
+export function draftsBatchOf(payload: unknown): DraftsBatch {
+  if (!isObject(payload) || !Array.isArray(payload["borradores"])) {
+    throw new FactaError("internal_error", "La respuesta de borradores por id no tiene la forma esperada.", 502);
+  }
+  return {
+    drafts: payload["borradores"].map(draftOf),
+    noEncontrados: Array.isArray(payload["noEncontrados"]) ? payload["noEncontrados"].filter((id): id is string => typeof id === "string") : [],
+  };
+}

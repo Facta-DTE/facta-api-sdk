@@ -2886,6 +2886,10 @@ paths:
     post:
       operationId: confirmarAlmacenamientoPorLote
       summary: Informar que ya guardó el JSON de varios documentos sellados (hasta 100 por llamada)
+  /v1/eventos/ticket:
+    post:
+      operationId: pedirTicketDeEventos
+      summary: Ticket para abrir el canal de eventos en vivo (WebSocket)
   /v1/eventos:
     get:
       operationId: listarEventos
