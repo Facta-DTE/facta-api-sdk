@@ -6,7 +6,10 @@ TypeScript. El código fuente también funciona con Deno 2.6.6; el chequeo del
 tarball prueba un consumidor Node y uno Deno desde un directorio limpio.
 **Paquete y código:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [repositorio público en GitHub](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Selección de versión:** Esta documentación describe `0.7.0-beta.1`, una versión previa publicada con la etiqueta `beta` de npm (`npm i @facta-dte/api@beta`); la versión estable (`latest`) es `0.6.0`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. `latest` elige la versión estable aprobada. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
+**Selección de versión:** Esta documentación describe `0.8.0`, la versión estable (`latest`): `npm i @facta-dte/api`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
+
+
+> **Eventos en vivo:** `subscribeEvents` requiere `capabilities.billingEventStream` en `/v1/status`; producción arranca con el canal apagado, así que hasta que se anuncie `subscribeEvents` lanza `event_stream_unsupported` (sin respaldo automático por sondeo). Los webhooks y `listEvents` funcionan ahora.
 
 **Novedades de 0.3.0:** con una llave de desbloqueo y un snapshot de destinos publicado desde la app de Facta, `issueAndArchive()` ahora también copia por defecto a esos destinos sincronizados, en las rutas canónicas de Facta, y le informa a Facta cada copia verificada (`replicate: false` lo desactiva). Un problema de almacenamiento sobre un documento sellado es un aviso tipado (`byos_not_replicated`, `copy_report_failed`), nunca un fallo. Las llaves con catálogo legible permiten que el servidor resuelva `customerId` / `productId` sin catálogo local. Vea la guía de adaptadores de almacenamiento.
 

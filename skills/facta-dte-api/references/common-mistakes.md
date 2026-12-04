@@ -20,6 +20,7 @@ Each one is documented in the SDK guides or contract; use this as a review list.
 | Dashes in DUI/NIT | Hacienda's format check fails | Digits only (DUI 9, NIT 14) |
 | `incoterms` with the description | Wrong value | Only the CAT-031 code (`"01"`–`"11"`) |
 | Sending a type's own field on another type | `400` | `aplicarReteRenta` only 14, `documentosRelacionados` only 05/06, `exportacion` only 11 |
+| Putting `nota` in `prepare`, or expecting it in the signed JSON / Archivo DTE | `prepare` refuses it; a sheet rebuilt from the JSON has no notes | Send it in `issue`, or in `sign(prepared, { items })`; it is a sheet-only note |
 | Mixing `exenta`/`no_sujeta` lines with `aplicarReteRenta` | `422 retention_mixed_class_unsupported` | Separate documents |
 | Re-serializing `documento` to archive or send | Bytes differ from what was signed | Use `jws`, `archivoJson`, `archivoDte` |
 | Expecting the old JSON from `downloadDocument(code, "json")` (≥ 0.5.0) | Archivo DTE arrives instead | `{ raw: true }` for the stored original |
