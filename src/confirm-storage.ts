@@ -77,6 +77,21 @@ export interface StorageConfirmation {
   borradoEl: string | null;
 }
 
+/** One document of `confirmStorage`: the same input as `confirmDocumentStorage`, plus the document's code. */
+export type StorageConfirmationItem = StorageConfirmationInput & { generationCode: string };
+
+/** The outcome of one item of `confirmStorage`; a failed item does not stop the others. */
+export type StorageConfirmationResult =
+  | ({ ok: true } & StorageConfirmation)
+  | { ok: false; codigoGeneracion: string; error: { code: string; message: string } };
+
+export interface StorageConfirmationsBatch {
+  /** One per item, in the order given. */
+  results: StorageConfirmationResult[];
+  confirmed: number;
+  failed: number;
+}
+
 /** The files handed to your `store` function. */
 export interface UnconfirmedFiles {
   codigoGeneracion: string;
@@ -197,4 +212,21 @@ export function isStorageConfirmation(value: unknown): value is StorageConfirmat
     CONFIRMED_BY.has(String(value.por)) && typeof value.yaConfirmado === "boolean" &&
     typeof value.verificado === "boolean" && typeof value.informado === "boolean" &&
     (value.borradoEl === null || typeof value.borradoEl === "string");
+}
+
+/** Reads the `{ resultados, confirmadas, fallidas }` answer of `POST /v1/dte/storage-confirmations` for `count` items. */
+export function storageConfirmationResultsOf(value: unknown, count: number): StorageConfirmationResult[] | null {
+  if (!isRecord(value) || !Array.isArray(value.resultados) || value.resultados.length !== count) return null;
+  const out: StorageConfirmationResult[] = [];
+  for (const row of value.resultados) {
+    if (!isRecord(row)) return null;
+    if (row.ok === true) {
+      const { ok: _ok, ...rest } = row;
+      if (!isStorageConfirmation(rest)) return null;
+      out.push({ ok: true, ...rest });
+    } else if (row.ok === false && typeof row.codigoGeneracion === "string" && isRecord(row.error) && typeof row.error.code === "string") {
+      out.push({ ok: false, codigoGeneracion: row.codigoGeneracion, error: { code: row.error.code, message: typeof row.error.message === "string" ? row.error.message : row.error.code } });
+    } else return null;
+  }
+  return out;
 }

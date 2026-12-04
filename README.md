@@ -6,7 +6,10 @@ Read the [Spanish README](README.es.md). The full [method reference](guides/refe
 
 **Package and source:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [public GitHub repository](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Version selection:** This source checkout is release `0.7.0`, the stable version (npm `latest`): `npm i @facta-dte/api`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
+**Version selection:** This source checkout is release `0.8.0`, the stable version (npm `latest`): `npm i @facta-dte/api`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
+
+
+> **Live events:** `subscribeEvents` needs `capabilities.billingEventStream` in `/v1/status`; without it, it throws `event_stream_unsupported` (no automatic polling fallback). Webhooks and `listEvents` do not need it.
 
 **Endpoint selection:** `FACTA_PRODUCTION_BASE_URL` names the production endpoint used by default. Use `baseUrl: FACTA_STAGING_BASE_URL` to opt into staging, or provide a custom endpoint. An official PHP SDK is also available at [`facta-dte/api`](https://github.com/Facta-DTE/facta-api-sdk-php).
 
@@ -249,6 +252,7 @@ Every guide in `guides/`, in English and Spanish. The two React guides are Engli
 | Delivery by e-mail and WhatsApp | [delivery.md](guides/delivery.md) | [delivery.es.md](guides/delivery.es.md) |
 | Payment, global discount (`descuentoGlobal`), non-taxed lines (`noGravado`), exports, income-tax withholding | [payments-export-renta.md](guides/payments-export-renta.md) | [payments-export-renta.es.md](guides/payments-export-renta.es.md) |
 | Returns (Evento de Retorno) | [return-event.md](guides/return-event.md) | [return-event.es.md](guides/return-event.es.md) |
+| Billing events, enrichment and batch reads (`listEvents`, `handleWebhook`, `getDocuments`, `confirmStorage`) | [events.md](guides/events.md) | [events.es.md](guides/events.es.md) |
 | Diagnostics, `diagnoseDestinations` | [diagnose.md](guides/diagnose.md) | [diagnose.es.md](guides/diagnose.es.md) |
 | Regional pinning | [region.md](guides/region.md) | [region.es.md](guides/region.es.md) |
 | Debug timings | [timings.md](guides/timings.md) | [timings.es.md](guides/timings.es.md) |

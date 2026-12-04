@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+## [0.8.0] - 2026-12-04
+
+**Live events.** Webhooks (`handleWebhook`), `listEvents` and catch-up work against any API with `capabilities.billingEvents`. `subscribeEvents` works once the server announces `capabilities.billingEventStream` in `/v1/status`; without it, it does NOT fall back to polling: it throws `FactaError` `event_stream_unsupported` (status 501) before opening anything, so use `listEvents` or a webhook against such a server.
+
+Needs the API with batch reads and billing events (once it reaches production). Every addition is gated on `capabilities.batchReads` / `capabilities.billingEvents` and throws a typed local error (`batch_reads_unsupported`, `billing_events_unsupported`) **before sending anything** on an older API. Nothing existing changes or is deprecated.
+
+### Added
+
+- **Batch reads.** `getDrafts(ids, {include})` (`GET /v1/drafts?ids=`, 100 ids per call, 50 with `contenido`, 25 with `dte`; claimed drafts come back with their real state; `noEncontrados`); `getDocuments(codes, { include })` (`GET /v1/dte?codigos=`, 100 codes per call, 25 with `include: ["dte"]`, returns `documentos` and `noEncontrados`, also answers for rejected and unsealed documents); `listDraftsChangedSince(checkpoint, { limit, include })` and the `draftChanges` iterator (`GET /v1/drafts?cambiadosDesde=`, `DraftChangesPage` with `checkpoint`, `next`, `hasMore`); `include: "dte"` (or an array) on `listDrafts`, with `Draft.archivoDte` / `Draft.dteError`; `confirmStorage(items)` (`POST /v1/dte/storage-confirmations`, 100 per call, per-item results).
+- **Billing events.** `BillingEvent` discriminated union (20 events: `dte.*`, `contingency.sealed`, `invalidation.sealed`, `return.*`, `draft.*`), `parseBillingEvent`, `listEvents({ since, filters, limit, signal })` over `GET /v1/eventos` with `event_cursor_expired` (410) thrown as `EventCursorExpiredError`. Webhook registration accepts the new filters (`environments`, `dteTypes`, `origins`, `includeDrafts`) and billing event names; catalogue events and registrations are unchanged and `Webhook` also reads the filters back.
+- **Webhook handling.** `handleWebhook(rawBody, signatureHeader, secret, { enrich, onEvent, replayStore })` verifies first (the existing verifier) and dispatches a billing event as an `EventOutcome` or any other delivery as `kind: "other"`.
+- **Enrichment, by default and in batches.** `enrichEvents` / `processEvents` read the documents and drafts behind events with ONE `GET /v1/dte?codigos=` per 100 codes and ONE drafts read per group, never one request per event. Outcome `{ event, data, enrichment: "ok" | "disabled" | "unavailable" | "retryable", fetchedAt, error }`; `enrich: false` makes zero extra requests; bounded concurrency, `Retry-After` honoured on a 429, an event is never masked by a failed read.
+- Types: `StatusCapabilities.batchReads` and `.billingEvents`; `DocumentRow` (a `ListedDte` that can also be `rechazado` and carry `motivo`) for `getDocuments`. `ListedDte` itself is unchanged.
+
+- **Live events.** `subscribeEvents({ cursorStore, onEvent, filters, enrich, onError, webSocket, signal, … })` over the WebSocket hint channel (`POST /v1/eventos/ticket`, subprotocol `facta.events.v1`): catch-up from the persisted cursor with `GET /v1/eventos` on every connect, every 15 minutes and after each hint; the cursor is saved only after the handler succeeded and never over a gap; reconnect with a fresh ticket and jittered backoff (1 to 60 s, `Retry-After` honoured); stops on 401/403, `access_revoked`, an expired cursor or an unsupported server; returns `{ close(), stopped }`. Injectable WebSocket factory; server-side only (never forward a ticket to a browser). Gated on `capabilities.billingEventStream` (`event_stream_unsupported`).
+
+### Documentation
+
+- New guide [events.md](guides/events.md) / [events.es.md](guides/events.es.md), method reference rows and the three new error codes. The list methods are the preferred way to follow several documents, drafts or confirmations; `getDocumentStatus`, `confirmDocumentStorage`, `listDrafts` and the file routes stay supported and are **not deprecated**.
+
 ## [0.7.0] - 2026-12-04
 
 **Stable release.** Collects 0.7.0-beta.1. The per-line notes API is now in production, so `nota` works against the production endpoint; install with `npm i @facta-dte/api` (dist-tag `latest`).

@@ -852,6 +852,23 @@ export interface DtePage {
   siguiente: string | null;
 }
 
+/**
+ * A row of `getDocuments`: a {@link ListedDte} that can also describe a rejected document. A code list answers for
+ * documents with no ledger row (rejected or unsealed), which a date range cannot: those rows have `estado: "rechazado"`
+ * (or `firmado`), `selloRecibido: null` and Hacienda's message in `motivo`.
+ */
+export type DocumentRow = Omit<ListedDte, "estado"> & {
+  estado: ListedDte["estado"] | "rechazado";
+  motivo?: string | null;
+};
+
+/** What `getDocuments` returns: the documents found, in the order asked, and the codes it did not find. */
+export interface DocumentsBatch {
+  documentos: DocumentRow[];
+  /** Unknown codes and codes of another company or environment (the server does not tell them apart). */
+  noEncontrados: string[];
+}
+
 export interface InvalidationPerson {
   nombre: string;
   tipoDocumento: string;
@@ -1045,6 +1062,10 @@ export interface StatusCapabilities {
   fseIncomeWithholdingPerLine?: boolean;
   /** The server accepts non-taxed charge/credit lines (`items[].noGravado`) on 01, 03, 05, 06 and 11. */
   noGravado?: boolean;
+  /** The server answers the batch reads: `GET /v1/dte?codigos=`, `GET /v1/drafts?cambiadosDesde=`, `include=dte` on drafts and `POST /v1/dte/storage-confirmations`. */
+  batchReads?: boolean;
+  /** The server has the billing event feed (`GET /v1/eventos`, billing events in webhooks). The number is the feed's version. */
+  billingEvents?: number;
   [capability: string]: unknown;
 }
 
