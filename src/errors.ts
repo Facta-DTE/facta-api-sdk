@@ -47,6 +47,12 @@ export type FactaErrorCode =
   | "non_taxed_not_supported"
   /** The non-taxed credits leave the total to pay below zero (HTTP 400). Only the server knows the total. Nothing spent. */
   | "non_taxed_total_negative"
+  /** `GET /v1/eventos` with a cursor older than the 30 days of events Facta keeps (HTTP 410). `listEvents` throws `EventCursorExpiredError`. */
+  | "event_cursor_expired"
+  /** Raised locally (status 501) when the server does not advertise `capabilities.batchReads`; nothing was sent to the batch route. */
+  | "batch_reads_unsupported"
+  /** Raised locally (status 501) when the server does not advertise `capabilities.billingEvents`. */
+  | "billing_events_unsupported"
   /** `listDocuments({ include: ["dte"] })` asked for more than 25 rows (HTTP 400). `details.maximo` is the cap. */
   | "include_limit_exceeded"
   | "validation_failed"

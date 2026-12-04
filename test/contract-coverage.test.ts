@@ -17,6 +17,8 @@ const WRAPPED: Record<string, string> = {
   "GET /v1/vault/destinations": "syncDestinations",
   "POST /v1/dte": "issue",
   "GET /v1/dte": "listDocuments",
+  "POST /v1/dte/storage-confirmations": "confirmStorage",
+  "GET /v1/eventos": "listEvents",
   "POST /v1/dte/prepare": "prepare",
   "POST /v1/dte/sign": "sign",
   "GET /v1/dte/{codigoGeneracion}": "getDocumentStatus",

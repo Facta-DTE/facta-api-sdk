@@ -43,15 +43,38 @@ import {
   type WebhookChanges,
   type WebhookInput,
   type WebhookWithSecret,
+  type WebhookDelivery,
+  type WebhookReplayStore,
+  type WebhookVerifyFailure,
+  verifyWebhook,
   webhookBody,
   webhookOf,
 } from "./webhooks.ts";
 import {
+  type BillingEvent,
+  type EnrichOptions,
+  type EnrichPorts,
+  type EventOutcome,
+  type EventPage,
+  type ListEventsOptions,
+  ENRICH_DOCUMENTS_PER_CALL,
+  ENRICH_DOCUMENTS_WITH_DTE_PER_CALL,
+  enrichEvents as enrichBillingEvents,
+  EventCursorExpiredError,
+  eventPageOf,
+  eventsQuery,
+  parseBillingEvent,
+} from "./billing-events.ts";
+import {
   type Draft,
   type DraftInput,
+  type DraftChangesPage,
   type DraftPage,
+  type ListDraftsChangedOptions,
   type ListDraftsOptions,
   draftBody,
+  draftChangesPageOf,
+  draftIncludeParam,
   draftOf,
   draftPageOf,
   draftKey,
@@ -67,6 +90,9 @@ import {
   sha256OfBytes,
   type StorageConfirmation,
   type StorageConfirmationInput,
+  type StorageConfirmationItem,
+  type StorageConfirmationsBatch,
+  storageConfirmationResultsOf,
   type StoreAndConfirmDocumentResult,
   type StoreAndConfirmOptions,
   type StoreAndConfirmReport,
@@ -140,6 +166,9 @@ import type {
   DeliveryRequest,
   DeliveryStatus,
   DocumentStatus,
+  DocumentRow,
+  DocumentsBatch,
+  ListedDte,
   PreparedDte,
   InvalidationResult,
   DtePage,
@@ -962,6 +991,9 @@ export class Facta {
    *
    * `emergencyStore` alone does not confirm: call this after your store (or after
    * `facta.emergency.replicate` left nothing in a synced destination).
+   *
+   * For several documents use {@link Facta.confirmStorage}: one call per 100 documents. This method stays
+   * supported and is not deprecated.
    *
    * @throws FactaError `storage_unsupported` on a server that does not advertise
    * `capabilities.storageConfirmation`; `not_found`; `storage_hash_mismatch`.
@@ -2453,7 +2485,11 @@ export class Facta {
     }
   }
 
-  /** Look a document up. Answers for rejected ones too, not just sealed. */
+  /**
+   * Look ONE document up. Answers for rejected ones too, not just sealed. This stays the natural call for a
+   * single document and is not deprecated; for several documents use {@link Facta.getDocuments} (one call per
+   * 100 codes), or follow events with {@link Facta.listEvents}.
+   */
   getDocumentStatus(generationCode: string, options: { debug?: DebugOptions } = {}): Promise<DocumentStatus> {
     return this.#request<DocumentStatus>(
       "GET",
@@ -2573,7 +2609,10 @@ export class Facta {
     }
   }
 
-  /** List sealed/reconciliable documents using the server cursor. */
+  /**
+   * List sealed/reconciliable documents using the server cursor. To read documents you already know by code
+   * (several of them), prefer {@link Facta.getDocuments}: one call per 100 codes instead of one per document.
+   */
   async listDocuments(filters: ListDocumentsFilters = {}): Promise<DtePage> {
     const { include, ...rest } = filters;
     const withDte = include?.includes("dte") === true;
@@ -2584,15 +2623,20 @@ export class Facta {
     if (!withDte || !Array.isArray(page.documentos)) return page;
     // A server that predates the flag ignores it: rows then simply lack
     // `archivoDte`, and nothing below touches them.
-    await completeLocally(page.documentos, {
+    await this.#completeRows(page.documentos);
+    return page;
+  }
+
+  /** Finishes `include: ["dte"]` rows the API could not open itself, with the destinations `unlockKey` opens. */
+  async #completeRows(rows: ListedDte[]): Promise<void> {
+    await completeLocally(rows, {
       unlockKeyConfigured: this.#unlockKey !== null,
       open: async () => {
         const snapshot = await this.syncDestinations();
         return buildSyncedDestinations(snapshot, { environment: this.#environment(), fetch: this.#fetch }).destinations;
       },
     });
-    summarizeRows(page.documentos);
-    return page;
+    summarizeRows(rows);
   }
 
   /** Invalidate a sealed document. This sends the signing key and is irreversible. */
@@ -2916,14 +2960,18 @@ export class Facta {
     return withWarnings(draftOf(payload), warningHeader);
   }
 
-  /** The drafts this key left, newest first, with filters. Follow `next` for more. */
+  /**
+   * The drafts this key left, newest first, with filters. Follow `next` for more. To follow drafts that
+   * changed (instead of re-reading them all), use {@link Facta.listDraftsChangedSince}.
+   */
   async listDrafts(options: ListDraftsOptions = {}): Promise<DraftPage> {
     const query = new URLSearchParams();
     if (options.state !== undefined) query.set("estado", options.state);
     if (options.reference !== undefined) query.set("referencia", options.reference);
     if (options.limit !== undefined) query.set("limite", String(options.limit));
     if (options.cursor !== undefined) query.set("cursor", options.cursor);
-    if (options.include !== undefined) query.set("include", options.include);
+    const include = draftIncludeParam(options.include);
+    if (include !== undefined) query.set("include", include);
     const suffix = query.size === 0 ? "" : `?${query}`;
     return draftPageOf(await this.#request<unknown>("GET", `/v1/drafts${suffix}`, undefined, options.signal ? { signal: options.signal } : {}));
   }
@@ -2972,6 +3020,242 @@ export class Facta {
       ...call, onHeaders: (headers) => { warningHeader = headers.get("facta-warning"); },
     });
     return withWarnings(await this.#guard(result, []), warningHeader);
+  }
+
+  // --- Batch reads (capabilities.batchReads) -----------------------------------------------------
+
+  /**
+   * Read the documents of a list of generation codes: ONE call per 100 codes (25 with `include: ["dte"]`),
+   * however many documents. The preferred way to follow several documents: it also answers for rejected and
+   * not-yet-sealed ones (rows with `motivo` and no seal), which a date range cannot. Codes that do not exist, or
+   * that belong to another company or environment, come back in `noEncontrados` (the server does not tell them
+   * apart) and never fail the call. Rows keep the order asked and repeats are dropped.
+   * `getDocumentStatus` stays the natural call for ONE document.
+   *
+   * Needs `query` (and `download` with `include: ["dte"]`).
+   * @throws FactaError `batch_reads_unsupported` (nothing sent) when the server does not advertise `capabilities.batchReads`.
+   */
+  async getDocuments(codes: readonly string[], options: { include?: Array<"dte">; signal?: AbortSignal } = {}): Promise<DocumentsBatch> {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const code of codes) {
+      if (typeof code !== "string" || !GENERATION_CODE.test(code)) throw new TypeError("Every code must be a generation code (UUID).");
+      const key = code.toUpperCase();
+      if (!seen.has(key)) { seen.add(key); unique.push(code); }
+    }
+    const withDte = options.include?.includes("dte") === true;
+    if (unique.length === 0) return { documentos: [], noEncontrados: [] };
+    await this.#requireBatchReads(options.signal);
+    const perCall = withDte ? ENRICH_DOCUMENTS_WITH_DTE_PER_CALL : ENRICH_DOCUMENTS_PER_CALL;
+    const documentos: DocumentRow[] = [];
+    const noEncontrados: string[] = [];
+    for (let start = 0; start < unique.length; start += perCall) {
+      throwIfAborted(options.signal);
+      const chunk = await this.#documentsChunk(unique.slice(start, start + perCall), withDte, options.signal);
+      documentos.push(...chunk.documentos);
+      noEncontrados.push(...chunk.noEncontrados);
+    }
+    if (withDte) await this.#completeRows(documentos as ListedDte[]);
+    return { documentos, noEncontrados };
+  }
+
+  async #documentsChunk(codes: string[], withDte: boolean, signal?: AbortSignal, onHeaders?: (headers: Headers) => void): Promise<DocumentsBatch> {
+    const query = new URLSearchParams({ codigos: codes.join(",") });
+    if (withDte) query.set("include", "dte");
+    const page = await this.#request<unknown>("GET", `/v1/dte?${query}`, undefined, { ...(signal ? { signal } : {}), ...(onHeaders ? { onHeaders } : {}) });
+    if (!isRecord(page) || !Array.isArray(page.documentos)) {
+      throw new FactaError("internal_error", "La respuesta de documentos por lista no tiene la forma esperada.", 502);
+    }
+    return {
+      documentos: page.documentos as DocumentRow[],
+      noEncontrados: Array.isArray(page.noEncontrados) ? page.noEncontrados.filter((code): code is string => typeof code === "string") : [],
+    };
+  }
+
+  /**
+   * The drafts of this key that changed since a checkpoint (a state change, a new version or the issue; a
+   * draft a person holds open in the app does not count until released). The preferred way to follow drafts:
+   * a fixed number of calls per cycle, whatever the number of drafts. The first checkpoint is an ISO 8601
+   * instant; afterwards store `checkpoint` and pass it back. While `hasMore`, continue with `next`.
+   * {@link Facta.draftChanges} does that loop. `include: ["dte"]` attaches each issued draft's Archivo DTE
+   * (needs `download`; 25 per page), so no `getDocumentStatus` or file call follows.
+   *
+   * Needs the `draft` scope. @throws FactaError `batch_reads_unsupported` when the server lacks `capabilities.batchReads`.
+   */
+  async listDraftsChangedSince(checkpoint: string, options: ListDraftsChangedOptions = {}): Promise<DraftChangesPage> {
+    await this.#requireBatchReads(options.signal);
+    return this.#draftChangesPage(checkpoint, options);
+  }
+
+  async #draftChangesPage(checkpoint: string, options: ListDraftsChangedOptions, onHeaders?: (headers: Headers) => void): Promise<DraftChangesPage> {
+    if (typeof checkpoint !== "string" || checkpoint.trim() === "") throw new TypeError("checkpoint is an ISO 8601 instant or the `checkpoint` / `next` of the previous page.");
+    const query = new URLSearchParams({ cambiadosDesde: checkpoint });
+    if (options.limit !== undefined) query.set("limite", String(options.limit));
+    const include = draftIncludeParam(options.include);
+    if (include !== undefined) query.set("include", include);
+    return draftChangesPageOf(await this.#request<unknown>("GET", `/v1/drafts?${query}`, undefined, {
+      ...(options.signal ? { signal: options.signal } : {}), ...(onHeaders ? { onHeaders } : {}),
+    }));
+  }
+
+  /** Every page of `listDraftsChangedSince` from a checkpoint; store the `checkpoint` of the last page you handled. */
+  async *draftChanges(checkpoint: string, options: ListDraftsChangedOptions = {}): AsyncGenerator<DraftChangesPage, void, void> {
+    let from = checkpoint;
+    for (;;) {
+      throwIfAborted(options.signal);
+      const page = await this.listDraftsChangedSince(from, options);
+      yield page;
+      if (!page.hasMore || page.next === null) return;
+      from = page.next;
+    }
+  }
+
+  /**
+   * Tell Facta that you stored the JSON of several sealed documents: ONE call per 100 documents, each judged
+   * exactly like {@link Facta.confirmDocumentStorage}. One failing item (`not_found`, `storage_hash_mismatch`…)
+   * does not stop the others: read each result's `ok`. Idempotent per item. Needs the `issue` scope.
+   *
+   * @throws FactaError `batch_reads_unsupported` (nothing sent) without `capabilities.batchReads`.
+   */
+  async confirmStorage(items: readonly StorageConfirmationItem[], options: CallOptions = {}): Promise<StorageConfirmationsBatch> {
+    if (!Array.isArray(items) || items.length === 0) throw new TypeError("Give at least one document to confirm.");
+    const bodies: Array<{ codigoGeneracion: string; donde: string; sha256: string }> = [];
+    for (const item of items) {
+      if (typeof item?.generationCode !== "string" || !GENERATION_CODE.test(item.generationCode)) throw new TypeError("generationCode must be a UUID.");
+      bodies.push({ codigoGeneracion: item.generationCode, ...(await confirmationBody(item)) });
+    }
+    await this.#requireBatchReads(options.signal);
+    const results: StorageConfirmationsBatch["results"] = [];
+    for (let start = 0; start < bodies.length; start += 100) {
+      throwIfAborted(options.signal);
+      const chunk = bodies.slice(start, start + 100);
+      const value = await this.#request<unknown>("POST", "/v1/dte/storage-confirmations", { confirmaciones: chunk }, options);
+      const parsed = storageConfirmationResultsOf(value, chunk.length);
+      if (parsed === null) throw new FactaError("storage_contract_invalid", "API returned an invalid batch storage-confirmation response.", 502);
+      results.push(...parsed);
+    }
+    const confirmed = results.filter((r) => r.ok).length;
+    return { results, confirmed, failed: results.length - confirmed };
+  }
+
+  // --- Billing events (capabilities.billingEvents) -----------------------------------------------
+
+  /**
+   * One page of the company's billing events (ids and states, 30 days kept) from a cursor, for a receiver that
+   * was down or never registered a webhook. Store `next` ONLY after your handler durably processed the page.
+   * Delivery is at least once: dedupe on `eventId`. Pass events to {@link Facta.processEvents} to read their
+   * documents in batches.
+   *
+   * @throws EventCursorExpiredError (`event_cursor_expired`, HTTP 410) when `since` is older than what Facta
+   * keeps: list your documents again and continue from `error.head`.
+   * @throws FactaError `billing_events_unsupported` (nothing sent) without `capabilities.billingEvents`.
+   */
+  async listEvents(options: ListEventsOptions = {}): Promise<EventPage> {
+    const query = eventsQuery(options);
+    const capabilities = await this.#statusCapabilities(options.signal);
+    const version = capabilities["billingEvents"];
+    if (typeof version !== "number" || version < 1) {
+      throw new FactaError("billing_events_unsupported", "This API server does not advertise capabilities.billingEvents.", 501);
+    }
+    try {
+      return eventPageOf(await this.#request<unknown>("GET", `/v1/eventos${query.size ? `?${query}` : ""}`, undefined, options.signal ? { signal: options.signal } : {}));
+    } catch (cause) {
+      if (cause instanceof FactaError && cause.code === "event_cursor_expired") throw new EventCursorExpiredError(cause.message, cause.status, cause.details);
+      throw cause;
+    }
+  }
+
+  /**
+   * Read the documents and drafts behind a group of events, in batches: one `GET /v1/dte?codigos=` per 100
+   * document codes and one drafts read per group, never one request per event. Returns one outcome per event,
+   * in order; the event is never masked by a failed read (`enrichment` says `ok`, `disabled`, `unavailable` or
+   * `retryable`). `enrich: false` makes no request. The data is the latest state, not the state at the event's time.
+   */
+  enrichEvents(events: readonly BillingEvent[], options: EnrichOptions = {}): Promise<EventOutcome[]> {
+    return enrichBillingEvents(events, this.#enrichPorts(options), options);
+  }
+
+  /**
+   * Enrich a group of events (by default, in batches) and hand each outcome to `onEvent` IN ORDER, awaiting each
+   * one. Checkpoint your cursor only after `onEvent` resolved: a throw stops the loop and nothing after it ran.
+   * Typical catch-up: `const page = await facta.listEvents({ since }); await facta.processEvents(page.events, { onEvent }); save(page.next)`.
+   */
+  async processEvents(events: readonly BillingEvent[], options: EnrichOptions & { onEvent?: (outcome: EventOutcome) => void | Promise<void> } = {}): Promise<EventOutcome[]> {
+    const outcomes = await this.enrichEvents(events, options);
+    if (options.onEvent !== undefined) for (const outcome of outcomes) await options.onEvent(outcome);
+    return outcomes;
+  }
+
+  /**
+   * Verify a webhook delivery FIRST (signature over the raw body, tolerance, replay), then dispatch it: a billing
+   * event becomes an `EventOutcome` (enriched by default with one batched read, `enrich: false` for none);
+   * anything else (catalogue events, `webhook.test`) comes back as `kind: "other"` with the verified delivery.
+   * Never throws for a bad delivery: answer 400 when `ok` is false. If `onEvent` throws, so does this method:
+   * answer 5xx so Facta retries, and dedupe on `eventId` (delivery is at least once). One delivery is one event, so
+   * enrichment here costs one read per delivery; with a high event volume prefer `enrich: false`, or poll
+   * `listEvents` and `processEvents` to enrich groups.
+   */
+  async handleWebhook(
+    rawBody: string | Uint8Array | ArrayBuffer,
+    signatureHeader: string | null | undefined,
+    secret: string,
+    options: HandleWebhookOptions = {},
+  ): Promise<HandledWebhook> {
+    const { onEvent, replayStore, nowSeconds, toleranceSeconds, ...enrich } = options;
+    const verified = await verifyWebhook({
+      secret, header: signatureHeader, body: rawBody,
+      ...(replayStore ? { replayStore } : {}), ...(nowSeconds !== undefined ? { nowSeconds } : {}), ...(toleranceSeconds !== undefined ? { toleranceSeconds } : {}),
+    });
+    if (!verified.ok) return { ok: false, reason: verified.reason };
+    const event = parseBillingEvent(verified.delivery);
+    if (event === null) {
+      const handled: HandledWebhook = { ok: true, kind: "other", delivery: verified.delivery };
+      if (onEvent !== undefined) await onEvent(handled);
+      return handled;
+    }
+    const [outcome] = await this.enrichEvents([event], enrich);
+    const handled: HandledWebhook = { ok: true, kind: "billing", outcome: outcome! };
+    if (onEvent !== undefined) await onEvent(handled);
+    return handled;
+  }
+
+  /** `GET /v1/status` capabilities, cached for this client (a transient failure is not cached). */
+  #statusCaps: Promise<Record<string, unknown>> | undefined = undefined;
+  async #statusCapabilities(signal?: AbortSignal): Promise<Record<string, unknown>> {
+    this.#statusCaps ??= this.status(signal ? { signal } : {}).then((status) => isRecord(status) && isRecord(status.capabilities) ? status.capabilities : {});
+    try {
+      return await this.#statusCaps;
+    } catch (cause) {
+      this.#statusCaps = undefined;
+      throw cause;
+    }
+  }
+
+  async #requireBatchReads(signal?: AbortSignal): Promise<void> {
+    if ((await this.#statusCapabilities(signal))["batchReads"] !== true) {
+      throw new FactaError("batch_reads_unsupported", "This API server does not advertise capabilities.batchReads.", 501);
+    }
+  }
+
+  #enrichPorts(options: EnrichOptions): EnrichPorts {
+    const signal = options.signal;
+    return {
+      supported: async () => (await this.#statusCapabilities(signal))["batchReads"] === true,
+      documents: (codes, includeDte) => withRetryAfter((onHeaders) => this.#documentsChunk(codes, includeDte, signal, onHeaders)),
+      drafts: async (sinceIso, includeDte, maxPages) => {
+        const drafts: Draft[] = [];
+        let from = sinceIso;
+        for (let page = 1; page <= maxPages; page++) {
+          const read = await withRetryAfter((onHeaders) => this.#draftChangesPage(from, { limit: includeDte ? 25 : 200, ...(includeDte ? { include: ["dte"] as const } : {}), ...(signal ? { signal } : {}) }, onHeaders));
+          drafts.push(...read.drafts);
+          if (!read.hasMore || read.next === null) return { drafts, complete: true };
+          from = read.next;
+        }
+        return { drafts, complete: false };
+      },
+      now: () => new Date(),
+      random: () => Math.random(),
+    };
   }
 
   /** Fetch the server's published OpenAPI JSON contract. */
@@ -3176,3 +3460,36 @@ function withRevision<T extends { id: string }>(record: T, revision: number | nu
 function normalizeRecord<T extends { id: string }>(path: string, row: T): T {
   return path.startsWith('/v1/customers') ? normalizeCustomer(row) : normalizeProduct(row);
 }
+
+/** Reads the `Retry-After` header of a failed attempt into the error's `details.retryAfterSeconds`, so retry logic can honour it. */
+async function withRetryAfter<T>(run: (onHeaders: (headers: Headers) => void) => Promise<T>): Promise<T> {
+  let seconds: number | null = null;
+  try {
+    return await run((headers) => {
+      const value = Number(headers.get("retry-after"));
+      seconds = Number.isFinite(value) && value > 0 ? value : null;
+    });
+  } catch (cause) {
+    if (cause instanceof FactaError && seconds !== null && cause.retryAfterSeconds === null) {
+      throw new FactaError(cause.code, cause.message, cause.status, { ...(isRecord(cause.details) ? cause.details : {}), retryAfterSeconds: seconds });
+    }
+    throw cause;
+  }
+}
+
+/** Options of `handleWebhook`: the enrichment ones plus the verifier's. */
+export interface HandleWebhookOptions extends Omit<EnrichOptions, "signal"> {
+  /** Runs after verification and enrichment, with the result you are about to return. Throw to make Facta retry the delivery. */
+  onEvent?: (handled: Extract<HandledWebhook, { ok: true }>) => void | Promise<void>;
+  /** Refuses a `deliveryId` seen before. For more than one process back it with a database. */
+  replayStore?: WebhookReplayStore;
+  nowSeconds?: number;
+  toleranceSeconds?: number;
+  signal?: AbortSignal;
+}
+
+/** What `handleWebhook` returns. `ok: false` means the delivery was NOT verified: answer 400 and do not trust the body. */
+export type HandledWebhook =
+  | { ok: false; reason: WebhookVerifyFailure }
+  | { ok: true; kind: "billing"; outcome: EventOutcome }
+  | { ok: true; kind: "other"; delivery: WebhookDelivery };

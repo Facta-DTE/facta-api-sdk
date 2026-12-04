@@ -6,7 +6,7 @@
 // opens it in the app. It expires after 30 days; a company holds at most 500.
 
 import { FactaError } from "./errors.ts";
-import type { FactaWarningHeader, UnknownFieldWarning } from "./types.ts";
+import type { FactaWarningHeader, ListedDteError, UnknownFieldWarning } from "./types.ts";
 import { unknownFieldWarnings } from "./warnings.ts";
 
 /** The states a draft can be in; `pendiente` as a filter means «everything not resolved yet». */
@@ -46,6 +46,10 @@ export interface Draft {
   edited?: boolean;
   /** Legacy envelope of a draft sealed by the caller (`inbox-v1`); null otherwise. */
   envelope?: Record<string, unknown> | null;
+  /** Only with `include: "dte"` on an issued draft: the Archivo DTE (same text as `downloadDocument(code, "json")`). */
+  archivoDte?: string;
+  /** Only with `include: "dte"`, instead of `archivoDte`: why the document could not be attached (`code`, `message`). */
+  dteError?: ListedDteError;
   /** The resolved request, only when this key can open the company data key (`include: "contenido"` or a single read). */
   content?: Record<string, unknown>;
   /**
@@ -73,9 +77,46 @@ export interface ListDraftsOptions {
   reference?: string;
   limit?: number;
   cursor?: string;
-  /** `contenido` adds each draft's resolved request (max 50 per page); `envelope` the legacy envelope. */
-  include?: "contenido" | "envelope";
+  /**
+   * `contenido` adds each draft's resolved request (max 50 per page); `envelope` the legacy envelope; `dte` adds
+   * the Archivo DTE of each issued draft (needs the `download` scope; max 25 per page). An array combines them.
+   */
+  include?: DraftInclude | readonly DraftInclude[];
   signal?: AbortSignal;
+}
+
+export type DraftInclude = "contenido" | "envelope" | "dte";
+
+/** Options of `listDraftsChangedSince`. */
+export interface ListDraftsChangedOptions {
+  limit?: number;
+  /** `["dte"]` attaches the Archivo DTE of each issued draft: the document arrives in the same call. */
+  include?: readonly DraftInclude[];
+  signal?: AbortSignal;
+}
+
+/** One page of drafts that changed since a checkpoint. */
+export interface DraftChangesPage {
+  drafts: Draft[];
+  /** Pass it as the checkpoint of the next call when `hasMore` is true (it keeps the page position). `null` on the last page. */
+  next: string | null;
+  /** Where to continue the NEXT time you poll: store it and pass it as the checkpoint. Always present. */
+  checkpoint: string;
+  hasMore: boolean;
+}
+
+/** The comma list the server expects for `include`. */
+export function draftIncludeParam(include: DraftInclude | readonly DraftInclude[] | undefined): string | undefined {
+  if (include === undefined) return undefined;
+  const list = typeof include === "string" ? [include] : [...include];
+  return list.length === 0 ? undefined : [...new Set(list)].join(",");
+}
+
+export function draftChangesPageOf(payload: unknown): DraftChangesPage {
+  const page = draftPageOf(payload);
+  const checkpoint = isObject(payload) && typeof payload["cambiadosHasta"] === "string" ? payload["cambiadosHasta"] : null;
+  if (checkpoint === null) throw new FactaError("internal_error", "La respuesta de borradores cambiados no trae «cambiadosHasta».", 502);
+  return { drafts: page.drafts, next: page.next, checkpoint, hasMore: page.next !== null };
 }
 
 export interface DraftPage {
@@ -116,6 +157,8 @@ export function draftOf(payload: unknown): Draft {
   if (typeof r["editado"] === "boolean") draft.edited = r["editado"];
   if (r["sobre"] !== undefined) draft.envelope = isObject(r["sobre"]) ? r["sobre"] : null;
   if (isObject(r["contenido"])) draft.content = r["contenido"];
+  if (typeof r["archivoDte"] === "string") draft.archivoDte = r["archivoDte"];
+  if (isObject(r["dteError"]) && typeof r["dteError"]["code"] === "string") draft.dteError = r["dteError"] as unknown as ListedDteError;
   const unknownFields = unknownFieldWarnings(isObject(payload) && Array.isArray(payload["advertencias"]) ? payload : r);
   if (unknownFields.length > 0) draft.unknownFields = unknownFields;
   return draft;

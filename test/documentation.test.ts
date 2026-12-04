@@ -68,6 +68,14 @@ Deno.test("method reference covers every public Facta client method", () => {
     "cancelDraft",
     "issueDraft",
     "listTemplates",
+    "getDocuments",
+    "listDraftsChangedSince",
+    "draftChanges",
+    "confirmStorage",
+    "listEvents",
+    "enrichEvents",
+    "processEvents",
+    "handleWebhook",
   ];
 
   for (const method of publicMethods) {
@@ -80,7 +88,7 @@ Deno.test("method reference covers every public Facta client method", () => {
       `Expected the method reference to document ${method}`,
     );
   }
-  assert(publicMethods.length === 63, "Update the method coverage list with the public API");
+  assert(publicMethods.length === 71, "Update the method coverage list with the public API");
 });
 
 Deno.test("package Markdown links resolve to files or in-page anchors", async () => {
@@ -132,6 +140,7 @@ Deno.test("runtime and catalog guides have equivalent Spanish and English struct
     "diagnose",
     "errors",
     "browser",
+    "events",
   ]) {
     const english = await Deno.readTextFile(`guides/${stem}.md`);
     const spanish = await Deno.readTextFile(`guides/${stem}.es.md`);

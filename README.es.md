@@ -94,6 +94,7 @@ Todas las guías de `guides/`, en español y en inglés. Las dos guías de React
 | Entrega por correo y WhatsApp | [delivery.es.md](guides/delivery.es.md) | [delivery.md](guides/delivery.md) |
 | Pago, descuento global (`descuentoGlobal`), líneas no gravadas (`noGravado`), exportaciones y retención de renta | [payments-export-renta.es.md](guides/payments-export-renta.es.md) | [payments-export-renta.md](guides/payments-export-renta.md) |
 | Devoluciones (Evento de Retorno) | [return-event.es.md](guides/return-event.es.md) | [return-event.md](guides/return-event.md) |
+| Eventos de facturación, consulta de datos y lecturas por lote (`listEvents`, `handleWebhook`, `getDocuments`, `confirmStorage`) | [events.es.md](guides/events.es.md) | [events.md](guides/events.md) |
 | Diagnóstico, `diagnoseDestinations` | [diagnose.es.md](guides/diagnose.es.md) | [diagnose.md](guides/diagnose.md) |
 | Fijación de región | [region.es.md](guides/region.es.md) | [region.md](guides/region.md) |
 | Tiempos de depuración | [timings.es.md](guides/timings.es.md) | [timings.md](guides/timings.md) |

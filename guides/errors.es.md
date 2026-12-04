@@ -107,6 +107,9 @@ En las tablas, «Reintento» significa que el SDK lo reintenta automáticamente.
 | `catalog_record_inactive` | 409 | no | Se editó un registro desactivado sin enviar `activo: true`. | Reactívelo de forma explícita, o déjelo así. |
 | `catalog_search_too_broad` | 422 | no | Una búsqueda de texto sobre más filas de las que el servidor revisa en memoria. | Busque por documento (`documento`). |
 | `catalog_cursor_expired` | 410 | no | `listCatalogChanges` no puede continuar desde su `since`. `details.reason` es `generation_changed`, `history_pruned`, `cursor_ahead` o `too_many`; `details.cabeza` y `details.generacion` son la cabeza y la generación vigentes. | Lea el catálogo completo otra vez y siga desde `details.cabeza` con `details.generacion`. |
+| `event_cursor_expired` | 410 | no | El `since` de `listEvents` es anterior a los 30 días de eventos que Facta conserva. Se lanza como `EventCursorExpiredError` con `retentionFloor` y `head`. | Liste otra vez sus documentos y siga desde `error.head`. |
+| `batch_reads_unsupported` | 501 (local) | no | El servidor no anuncia `capabilities.batchReads`; `getDocuments`, `listDraftsChangedSince` y `confirmStorage` no enviaron nada. | Use los métodos por documento, que no cambian, o espere la actualización de la API. |
+| `billing_events_unsupported` | 501 (local) | no | El servidor no anuncia `capabilities.billingEvents`; `listEvents` no envió nada. | Use los webhooks del catálogo o consulte los documentos hasta que la API se actualice. |
 | `data_grant_unavailable` | 503 | sí | El servidor no pudo abrir ahora el acceso de la llave al catálogo cifrado. | Reintente en unos segundos; no cuenta contra su llave. |
 | `data_grant_revoked` | 403 | no | La dueña quitó a esta llave el acceso a los datos del catálogo. | Pídale que lo restablezca, o acuñe otra llave. |
 | `data_epoch_stale` | 503 | sí | La clave de datos de la empresa se está rotando. | Reintente en unos segundos. |

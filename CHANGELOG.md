@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased (next minor)
+
+Needs the API with batch reads and billing events (server branch `feat/api-billing-events`, on staging first). Every addition is gated on `capabilities.batchReads` / `capabilities.billingEvents` and throws a typed local error (`batch_reads_unsupported`, `billing_events_unsupported`) **before sending anything** on an older API. Nothing existing changes or is deprecated.
+
+### Added
+
+- **Batch reads.** `getDocuments(codes, { include })` (`GET /v1/dte?codigos=`, 100 codes per call, 25 with `include: ["dte"]`, returns `documentos` and `noEncontrados`, also answers for rejected and unsealed documents); `listDraftsChangedSince(checkpoint, { limit, include })` and the `draftChanges` iterator (`GET /v1/drafts?cambiadosDesde=`, `DraftChangesPage` with `checkpoint`, `next`, `hasMore`); `include: "dte"` (or an array) on `listDrafts`, with `Draft.archivoDte` / `Draft.dteError`; `confirmStorage(items)` (`POST /v1/dte/storage-confirmations`, 100 per call, per-item results).
+- **Billing events.** `BillingEvent` discriminated union (20 events: `dte.*`, `contingency.sealed`, `invalidation.sealed`, `return.*`, `draft.*`), `parseBillingEvent`, `listEvents({ since, filters, limit, signal })` over `GET /v1/eventos` with `event_cursor_expired` (410) thrown as `EventCursorExpiredError`. Webhook registration accepts the new filters (`environments`, `dteTypes`, `origins`, `includeDrafts`) and billing event names; catalogue events and registrations are unchanged and `Webhook` also reads the filters back.
+- **Webhook handling.** `handleWebhook(rawBody, signatureHeader, secret, { enrich, onEvent, replayStore })` verifies first (the existing verifier) and dispatches a billing event as an `EventOutcome` or any other delivery as `kind: "other"`.
+- **Enrichment, by default and in batches.** `enrichEvents` / `processEvents` read the documents and drafts behind events with ONE `GET /v1/dte?codigos=` per 100 codes and ONE drafts read per group, never one request per event. Outcome `{ event, data, enrichment: "ok" | "disabled" | "unavailable" | "retryable", fetchedAt, error }`; `enrich: false` makes zero extra requests; bounded concurrency, `Retry-After` honoured on a 429, an event is never masked by a failed read.
+- Types: `StatusCapabilities.batchReads` and `.billingEvents`; `DocumentRow` (a `ListedDte` that can also be `rechazado` and carry `motivo`) for `getDocuments`. `ListedDte` itself is unchanged.
+
+### Documentation
+
+- New guide [events.md](guides/events.md) / [events.es.md](guides/events.es.md), method reference rows and the three new error codes. The list methods are the preferred way to follow several documents, drafts or confirmations; `getDocumentStatus`, `confirmDocumentStorage`, `listDrafts` and the file routes stay supported and are **not deprecated**.
+
+### Not included
+
+- `subscribeEvents` (the WebSocket client): the stream protocol is not final yet.
+
 ## 0.7.0-beta.1 (2026-12-03)
 
 **Pre-release.** Published to npm under the `beta` dist-tag only; `latest` stays on 0.6.0. Install with `npm i @facta-dte/api@beta`. `nota` needs the per-line notes API: on staging now, on production with the next API promotion; an older API ignores the field.

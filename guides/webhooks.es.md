@@ -8,6 +8,8 @@ Facta le avise. Los dos traen **solo ids y revisiones**, nunca el contenido de u
 cliente o un producto: lea la ficha con `getCustomer` / `getProduct` y la misma llave.
 Los dos piden el alcance `catalog:read` (o `catalog:write`).
 
+> Los **eventos de facturación** (`dte.sealed`, `draft.issued`…) tienen su propia guía: [events.es.md](events.es.md). `handleWebhook` verifica y despacha los dos tipos.
+
 ## Consultar los cambios
 
 ```ts

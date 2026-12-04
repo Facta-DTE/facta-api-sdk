@@ -6,12 +6,13 @@
 // Only WebCrypto is used, so the verifier runs on Node 22+, Deno, Bun, workers and browsers.
 
 import { FactaError } from "./errors.ts";
+import { BILLING_EVENT_NAMES, type BillingEventName, type BillingOrigin } from "./billing-events.ts";
 
 export const WEBHOOK_SIGNATURE_HEADER = "Facta-Signature";
 /** Deliveries older (or newer) than this many seconds are refused. */
 export const WEBHOOK_TOLERANCE_SECONDS = 300;
 
-/** Events a webhook can subscribe to; an empty list means all of them. */
+/** The catalogue events a webhook can subscribe to; an empty list means all of them (and no billing event). */
 export const WEBHOOK_EVENTS = [
   "catalog.customer.created",
   "catalog.customer.updated",
@@ -23,7 +24,21 @@ export const WEBHOOK_EVENTS = [
   "catalog.product.deleted",
   "catalog.restored",
 ] as const;
-export type WebhookEventName = (typeof WEBHOOK_EVENTS)[number];
+export type CatalogWebhookEventName = (typeof WEBHOOK_EVENTS)[number];
+/** A catalogue event or a billing event (`dte.sealed`, `draft.issued`…, see `BILLING_EVENT_NAMES`). Billing events must be asked for by name. */
+export type WebhookEventName = CatalogWebhookEventName | BillingEventName;
+export { BILLING_EVENT_NAMES };
+
+/** Filters of a billing subscription; each empty or omitted filter means «no restriction». */
+export interface WebhookEventFilters {
+  /** Only the key's own environment is accepted (`"00"` for a test key, `"01"` for production). */
+  environments?: readonly ("00" | "01")[];
+  /** Document types, e.g. `["01", "03"]`. */
+  dteTypes?: readonly string[];
+  origins?: readonly BillingOrigin[];
+  /** Required to subscribe to `draft.*` events (the key also needs the `draft` or `drafts:read` scope). */
+  includeDrafts?: boolean;
+}
 
 /** A webhook of the key. The signing secret is never part of it. */
 export interface Webhook {
@@ -31,6 +46,11 @@ export interface Webhook {
   url: string;
   /** Empty means every event. */
   events: WebhookEventName[];
+  /** Billing filters; empty arrays and `false` when the webhook has none. */
+  environments: ("00" | "01")[];
+  dteTypes: string[];
+  origins: BillingOrigin[];
+  includeDrafts: boolean;
   description: string | null;
   active: boolean;
   /** `too_many_failures` when Facta switched it off after ten exhausted deliveries in a row. */
@@ -46,14 +66,14 @@ export interface WebhookWithSecret extends Webhook {
   secret: string;
 }
 
-export interface WebhookInput {
+export interface WebhookInput extends WebhookEventFilters {
   /** `https://`, port 443, a public host, no credentials. */
   url: string;
   events?: readonly WebhookEventName[];
   description?: string;
 }
 
-export interface WebhookChanges {
+export interface WebhookChanges extends WebhookEventFilters {
   url?: string;
   events?: readonly WebhookEventName[];
   description?: string | null;
@@ -131,6 +151,10 @@ export function webhookOf(payload: unknown, withSecret: boolean): Webhook | Webh
     id: r["id"],
     url: r["url"],
     events: Array.isArray(r["eventos"]) ? (r["eventos"] as WebhookEventName[]) : [],
+    environments: Array.isArray(r["ambientes"]) ? (r["ambientes"] as ("00" | "01")[]) : [],
+    dteTypes: Array.isArray(r["tiposDte"]) ? (r["tiposDte"] as string[]) : [],
+    origins: Array.isArray(r["origenes"]) ? (r["origenes"] as BillingOrigin[]) : [],
+    includeDrafts: r["incluirBorradores"] === true,
     description: typeof r["descripcion"] === "string" ? r["descripcion"] : null,
     active: r["activo"] !== false,
     disabledBy: typeof r["desactivadoPor"] === "string" ? r["desactivadoPor"] : null,
@@ -147,13 +171,17 @@ export function webhookOf(payload: unknown, withSecret: boolean): Webhook | Webh
 /** The wire body of `createWebhook` / `updateWebhook`. */
 export function webhookBody(input: WebhookInput | WebhookChanges, creating: boolean): Record<string, unknown> {
   if (typeof input !== "object" || input === null || Array.isArray(input)) throw new TypeError("webhook input must be an object.");
-  const allowed = new Set(["url", "events", "description", ...(creating ? [] : ["active"])]);
+  const allowed = new Set(["url", "events", "description", "environments", "dteTypes", "origins", "includeDrafts", ...(creating ? [] : ["active"])]);
   for (const key of Object.keys(input)) if (!allowed.has(key)) throw new TypeError(`Unknown webhook field «${key}».`);
   const body: Record<string, unknown> = {};
   if (input.url !== undefined) body["url"] = input.url;
   else if (creating) throw new TypeError("A webhook needs a url.");
   if (input.events !== undefined) body["eventos"] = [...input.events];
   if (input.description !== undefined) body["descripcion"] = input.description;
+  if (input.environments !== undefined) body["ambientes"] = [...input.environments];
+  if (input.dteTypes !== undefined) body["tiposDte"] = [...input.dteTypes];
+  if (input.origins !== undefined) body["origenes"] = [...input.origins];
+  if (input.includeDrafts !== undefined) body["incluirBorradores"] = input.includeDrafts;
   if ("active" in input && input.active !== undefined) body["activo"] = input.active;
   if (!creating && Object.keys(body).length === 0) throw new TypeError("Pass at least one field to change.");
   return body;

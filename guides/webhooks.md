@@ -8,6 +8,8 @@ Both carry **only ids and revisions**, never a customer's or product's content. 
 the record with `getCustomer` / `getProduct` using the same key. Both need the scope
 `catalog:read` (or `catalog:write`).
 
+> **Billing events** (`dte.sealed`, `draft.issued`…) have their own guide: [events.md](events.md). `handleWebhook` verifies and dispatches both kinds.
+
 ## Poll the change feed
 
 ```ts

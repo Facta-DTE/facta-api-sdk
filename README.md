@@ -250,6 +250,7 @@ Every guide in `guides/`, in English and Spanish. The two React guides are Engli
 | Delivery by e-mail and WhatsApp | [delivery.md](guides/delivery.md) | [delivery.es.md](guides/delivery.es.md) |
 | Payment, global discount (`descuentoGlobal`), non-taxed lines (`noGravado`), exports, income-tax withholding | [payments-export-renta.md](guides/payments-export-renta.md) | [payments-export-renta.es.md](guides/payments-export-renta.es.md) |
 | Returns (Evento de Retorno) | [return-event.md](guides/return-event.md) | [return-event.es.md](guides/return-event.es.md) |
+| Billing events, enrichment and batch reads (`listEvents`, `handleWebhook`, `getDocuments`, `confirmStorage`) | [events.md](guides/events.md) | [events.es.md](guides/events.es.md) |
 | Diagnostics, `diagnoseDestinations` | [diagnose.md](guides/diagnose.md) | [diagnose.es.md](guides/diagnose.es.md) |
 | Regional pinning | [region.md](guides/region.md) | [region.es.md](guides/region.es.md) |
 | Debug timings | [timings.md](guides/timings.md) | [timings.es.md](guides/timings.es.md) |
