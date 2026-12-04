@@ -78,19 +78,31 @@ validation_failed` (nothing spent): never "send the payment another way", drop
 - Either describe the line (`descripcion` + `precioUni`) or reference a catalog
   product with `productId` (then those fields complete from the catalog; explicit
   ones win). See [catalog.md](catalog.md).
-- `nota?: string` prints below the product on Facta's sheet (letter, ticket,
-  custom templates). At most 300 characters and 3 line breaks, no other control
-  characters. It is never signed, transmitted to Hacienda, or included in the
-  Archivo DTE or JSON link. A sheet reconstructed from the fiscal JSON alone
-  has no notes.
-- When a readable catalog product has a default note, omission inherits it;
-  sending `nota: ""` clears it for this sale. The SDK sends notes unchanged;
-  this feature requires the matching API deployment.
+- `nota?: string` (per-line note, in production since 0.7.0) prints below the
+  product on Facta's sheet (letter, ticket, custom templates), also when the
+  document is downloaded again. At most 300 characters and 3 line breaks, no
+  other control characters. It is **never signed** nor sent to Hacienda, and is
+  not in the Archivo DTE, the JSON link, or a sheet rebuilt only from the JSON.
+  Not accepted on a retention receipt (07).
+- With `productId` and a key that can read the encrypted catalogue, omitting
+  `nota` inherits the catalogue product's note (catalogue products expose
+  `nota`); `nota: ""` clears it for this sale. The SDK sends notes unchanged.
 - On a two-step issue, omit `nota` in `prepare` (it is refused there). Supply
   `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, exactly one entry
   per prepared line, in order. Do not edit `prepared.documento`. For a product
   with a default note, prepare using the complete fiscal line without
   `productId`.
+
+```ts
+await facta.issue({
+  tipoDte: "01",
+  items: [
+    { descripcion: "Café", cantidad: 1, precioUni: 2.5, nota: "Sin azúcar" },
+    { productId: PRODUCT_ID, cantidad: 1, nota: "" }, // clear the catalogue note
+  ],
+}, { idempotencyKey: `order-${orderId}` });
+```
+
 - `cantidad` > 0 and `precioUni` ≥ 0, up to 8 decimals; they are signed as given.
 - `tipoItem`: 1 bien, 2 servicio, 3 ambos, 4 otro (default 2). `uniMedida`:
   59 = unidad (default).
