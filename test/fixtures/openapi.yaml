@@ -2880,6 +2880,20 @@ paths:
         "424": { $ref: "#/components/responses/MhCredenciales" }
         "502": { $ref: "#/components/responses/MhCaido" }
         "503": { $ref: "#/components/responses/NoDisponible" }
+  # Added from the server's `feat/api-billing-events` contract (batch reads and billing events). Only the
+  # operation line matters to test/contract-coverage.test.ts; the full definitions live in the server's openapi.yaml.
+  /v1/dte/storage-confirmations:
+    post:
+      operationId: confirmarAlmacenamientoPorLote
+      summary: Informar que ya guardó el JSON de varios documentos sellados (hasta 100 por llamada)
+  /v1/eventos/ticket:
+    post:
+      operationId: pedirTicketDeEventos
+      summary: Ticket para abrir el canal de eventos en vivo (WebSocket)
+  /v1/eventos:
+    get:
+      operationId: listarEventos
+      summary: Eventos de facturación desde un cursor
 
 components:
   securitySchemes:
@@ -3588,6 +3602,7 @@ components:
                 - catalog_record_inactive
                 - catalog_search_too_broad
                 - catalog_cursor_expired
+                - event_cursor_expired
                 - webhook_limit_reached
                 - webhook_duplicate
                 - temporary_copy_expired

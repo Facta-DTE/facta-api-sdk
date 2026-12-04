@@ -6,7 +6,10 @@ TypeScript. El código fuente también funciona con Deno 2.6.6; el chequeo del
 tarball prueba un consumidor Node y uno Deno desde un directorio limpio.
 **Paquete y código:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [repositorio público en GitHub](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Selección de versión:** Esta documentación describe `0.7.0`, la versión estable (`latest`): `npm i @facta-dte/api`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
+**Selección de versión:** Esta documentación describe `0.8.0`, la versión estable (`latest`): `npm i @facta-dte/api`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
+
+
+> **Eventos en vivo:** `subscribeEvents` requiere `capabilities.billingEventStream` en `/v1/status`; sin él lanza `event_stream_unsupported` (sin respaldo automático por sondeo). Los webhooks y `listEvents` no lo necesitan.
 
 **Novedades de 0.3.0:** con una llave de desbloqueo y un snapshot de destinos publicado desde la app de Facta, `issueAndArchive()` ahora también copia por defecto a esos destinos sincronizados, en las rutas canónicas de Facta, y le informa a Facta cada copia verificada (`replicate: false` lo desactiva). Un problema de almacenamiento sobre un documento sellado es un aviso tipado (`byos_not_replicated`, `copy_report_failed`), nunca un fallo. Las llaves con catálogo legible permiten que el servidor resuelva `customerId` / `productId` sin catálogo local. Vea la guía de adaptadores de almacenamiento.
 
@@ -94,6 +97,7 @@ Todas las guías de `guides/`, en español y en inglés. Las dos guías de React
 | Entrega por correo y WhatsApp | [delivery.es.md](guides/delivery.es.md) | [delivery.md](guides/delivery.md) |
 | Pago, descuento global (`descuentoGlobal`), líneas no gravadas (`noGravado`), exportaciones y retención de renta | [payments-export-renta.es.md](guides/payments-export-renta.es.md) | [payments-export-renta.md](guides/payments-export-renta.md) |
 | Devoluciones (Evento de Retorno) | [return-event.es.md](guides/return-event.es.md) | [return-event.md](guides/return-event.md) |
+| Eventos de facturación, consulta de datos y lecturas por lote (`listEvents`, `handleWebhook`, `getDocuments`, `confirmStorage`) | [events.es.md](guides/events.es.md) | [events.md](guides/events.md) |
 | Diagnóstico, `diagnoseDestinations` | [diagnose.es.md](guides/diagnose.es.md) | [diagnose.md](guides/diagnose.md) |
 | Fijación de región | [region.es.md](guides/region.es.md) | [region.md](guides/region.md) |
 | Tiempos de depuración | [timings.es.md](guides/timings.es.md) | [timings.md](guides/timings.md) |

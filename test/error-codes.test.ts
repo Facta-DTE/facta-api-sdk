@@ -40,6 +40,9 @@ Deno.test("every error code in the API contract is a FactaErrorCode", async () =
 // Codes the SDK raises itself; the server never sends them.
 const LOCAL_ONLY = [
   "archive_integrity_error",
+  "batch_reads_unsupported",
+  "billing_events_unsupported",
+  "event_stream_unsupported",
   "fse_withholding_legacy_conflict",
   "fse_withholding_mode_invalid",
   "fse_withholding_mode_required",

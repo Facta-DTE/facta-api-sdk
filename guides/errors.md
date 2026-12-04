@@ -105,6 +105,10 @@ In the tables, "Retried" means retried automatically by the SDK.
 | `catalog_record_inactive` | 409 | no | An edit of a deactivated record that did not send `activo: true`. | Reactivate it explicitly, or leave it. |
 | `catalog_search_too_broad` | 422 | no | A text search over more rows than the server searches in memory. | Search by document (`documento`) instead. |
 | `catalog_cursor_expired` | 410 | no | `listCatalogChanges` cannot continue from your `since`. `details.reason` is `generation_changed`, `history_pruned`, `cursor_ahead` or `too_many`; `details.cabeza` and `details.generacion` are the current head and generation. | Read the catalogue again in full, then continue from `details.cabeza` with `details.generacion`. |
+| `event_cursor_expired` | 410 | no | `listEvents` `since` is older than the 30 days of events Facta keeps. Thrown as `EventCursorExpiredError` with `retentionFloor` and `head`. | List your documents again and continue from `error.head`. |
+| `batch_reads_unsupported` | 501 (local) | no | The server does not advertise `capabilities.batchReads`; `getDocuments`, `listDraftsChangedSince` and `confirmStorage` sent nothing. | Use the per-document methods, which are unchanged, or wait for the API update. |
+| `event_stream_unsupported` | 501 (local) | no | The server does not advertise `capabilities.billingEventStream`; `subscribeEvents` opened nothing. | Use `listEvents` or a webhook. |
+| `billing_events_unsupported` | 501 (local) | no | The server does not advertise `capabilities.billingEvents`; `listEvents` sent nothing. | Use catalogue webhooks or poll documents until the API is updated. |
 | `data_grant_unavailable` | 503 | yes | The server could not open the key's access to the encrypted catalogue right now. | Retry shortly; it never counts against your key. |
 | `data_grant_revoked` | 403 | no | The owner removed this key's access to the catalogue data. | Ask the owner to restore it, or mint a new key. |
 | `data_epoch_stale` | 503 | yes | The company's data key is rotating. | Retry after a few seconds. |
