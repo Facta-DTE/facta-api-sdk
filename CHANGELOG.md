@@ -1,13 +1,17 @@
 # Changelog
 
-## 0.7.0-beta.1 (2026-12-03)
+## [0.7.0] - 2026-12-04
 
-**Pre-release.** Published to npm under the `beta` dist-tag only; `latest` stays on 0.6.0. Install with `npm i @facta-dte/api@beta`. `nota` needs the per-line notes API: on staging now, on production with the next API promotion; an older API ignores the field.
+**Stable release.** Collects 0.7.0-beta.1. The per-line notes API is now in production, so `nota` works against the production endpoint; install with `npm i @facta-dte/api` (dist-tag `latest`).
+
+### Skill
+
+- The agent skill (`skills/facta-dte-api`) now documents `items[].nota` (rules, inheritance from the catalogue, `""` to clear, `sign` flow, a worked `issue()` example, not for 07), the catalogue product `nota`, a common-mistakes row, and that `codigo` / `observaciones` print on Facta's representation.
 
 ### Added
 
 - **`LineItem.nota?: string`** (also on `NonTaxedLine`): optional text printed below the line on Facta's PDF, never in the signed DTE, Archivo DTE, JSON link or Hacienda transmission. Up to 300 characters and 3 line breaks; an empty string overrides a catalog product's default note for this sale. The SDK forwards both text and empty strings in issue and draft requests.
-- **`SignOptions.items`** accepts note-only entries aligned with the prepared document's lines; `prepare` refuses notes on the API, so never put them in the canonical document. Requires the matching per-line notes API update.
+- **`SignOptions.items`** accepts note-only entries aligned with the prepared document's lines; `prepare` refuses notes on the API, so never put them in the canonical document. Needs the per-line notes API, now in production.
 
 ### Documentation
 
