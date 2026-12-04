@@ -6,7 +6,7 @@ Read the [Spanish README](README.es.md). The full [method reference](guides/refe
 
 **Package and source:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [public GitHub repository](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Version selection:** This source checkout is release `0.7.0-beta.1`, a pre-release published under the npm `beta` dist-tag (`npm i @facta-dte/api@beta`); the stable version (npm `latest`) is `0.6.0`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
+**Version selection:** This source checkout is release `0.7.0`, the stable version (npm `latest`): `npm i @facta-dte/api`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
 
 **Endpoint selection:** `FACTA_PRODUCTION_BASE_URL` names the production endpoint used by default. Use `baseUrl: FACTA_STAGING_BASE_URL` to opt into staging, or provide a custom endpoint. An official PHP SDK is also available at [`facta-dte/api`](https://github.com/Facta-DTE/facta-api-sdk-php).
 
@@ -152,7 +152,7 @@ The type system helps construct payloads but does not replace server-side tax va
 
 ### Per-line notes on the printed representation
 
-With an API deployment supporting line notes, use `items[].nota` on
+Per-line notes are available in production. Use `items[].nota` on
 `issue()`, `issueAndArchive()` or a draft request:
 
 ```ts
@@ -176,8 +176,7 @@ In a two-step flow, omit notes from `prepare` (the API refuses them there).
 Send `sign(prepared, { items: [{ nota: "Sin azúcar" }, {}] })`, one entry per
 prepared line, in order; never change `prepared.documento`. When the catalog
 product has a default note, prepare with the complete fiscal line instead of
-`productId`. This feature requires the matching API update; the SDK forwards
-the note, but an older server may ignore it.
+`productId`. The SDK forwards the note unchanged.
 
 ## Catalog and destination snapshots
 

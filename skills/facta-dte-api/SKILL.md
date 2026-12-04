@@ -87,7 +87,7 @@ put one in a test job, a seed script or a developer machine.
 | The developer wants to… | Read |
 | --- | --- |
 | install the SDK, get keys, choose environment, configure the client, call the HTTP API without the SDK | [references/setup-and-keys.md](references/setup-and-keys.md) |
-| issue a Factura, Crédito Fiscal, nota de crédito/débito, exportación or sujeto excluido; know what each needs; prepare then sign | [references/issuing-dte-types.md](references/issuing-dte-types.md) |
+| issue a Factura, Crédito Fiscal, nota de crédito/débito, exportación or sujeto excluido; know what each needs; prepare then sign; per-line `items[].nota` printed note | [references/issuing-dte-types.md](references/issuing-dte-types.md) |
 | write ANY sync, loop, scheduled job or bulk code; keep calls under the key's hourly/daily ceiling (`rate_limited`, 429); update customers or products from an ERP | [references/call-budget.md](references/call-budget.md) |
 | make issuing safe against retries, timeouts and duplicate webhooks; order-to-invoice | [references/idempotency-and-recovery.md](references/idempotency-and-recovery.md) |
 | handle contingency, cancel (invalidate) a document, register a return | [references/contingency-invalidation-return.md](references/contingency-invalidation-return.md) |

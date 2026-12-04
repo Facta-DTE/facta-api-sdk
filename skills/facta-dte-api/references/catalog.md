@@ -87,7 +87,7 @@ await facta.deactivateProduct(product.id); // DELETE deactivates; there is no ha
   inputs use the same Ministry names as the rest of the API: customers `nombre`,
   `tipoDocumento`, `numDocumento`, `nrc`, `codActividad`, `direccion { departamento,
   municipio, distrito, complemento, pais? }`, `telefono`, `correo`; products `descripcion`,
-  `tipoItem`, `precioUni`, `uniMedida`, `codigo`, `codigoBarras`, `ivaIncluido`, `tipoVenta`.
+  `tipoItem`, `precioUni`, `uniMedida`, `codigo`, `codigoBarras`, `ivaIncluido`, `tipoVenta`. Products also expose `nota`, the default note for the printed sheet when the encrypted catalogue holds it (a line's own `nota` overrides it; `""` clears it).
   The older stored spellings (`name`, `doc_type`, `doc_number`, `activity_code`, `address`,
   `phone`, `email`, `description`, `item_type`, `unit_price`, `unit_of_measure`, `code`,
   `barcode`, `vat_included`) are **still accepted** (deprecated): do not mix both for the same
