@@ -1,7 +1,7 @@
 // The billing-event WebSocket client: a HINT channel with an authoritative catch-up.
 //
 // The socket only says «something changed» (ids and states). It can lose a message (a deploy, a restart,
-// a dropped connection), so the source of truth is always `GET /v1/eventos` from YOUR persisted cursor:
+// a dropped connection), so the authoritative data is always `GET /v1/events` from YOUR persisted cursor:
 //   · on every connect, and every 15 minutes even when the socket looks healthy;
 //   · after every `events` hint (debounced, coalesced), never trusting the hint's content alone;
 //   · the cursor is stored only after your handler succeeded, and only to a cursor read through the feed,
@@ -29,7 +29,7 @@ export interface CursorStore {
   set(cursor: string): void | Promise<void>;
 }
 
-/** What `POST /v1/eventos/ticket` answers. The ticket is a bearer secret: 60 seconds, one use; never store, log or forward it. */
+/** What `POST /v1/events/ticket` answers. The ticket is a bearer secret: 60 seconds, one use; never store, log or forward it. */
 export interface EventTicket {
   ticket: string;
   url: string;
@@ -52,7 +52,7 @@ export interface SubscribeEventsOptions {
   signal?: AbortSignal;
   /** Page size of the catch-up reads, 1 to 200. Default 100. */
   pageSize?: number;
-  /** Reconciliation with `GET /v1/eventos` while connected. Default 15 minutes. */
+  /** Reconciliation with `GET /v1/events` while connected. Default 15 minutes. */
   reconcileMs?: number;
   /** Wait before reading after a hint, so a burst becomes one read. Default 200. */
   hintDebounceMs?: number;

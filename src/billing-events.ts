@@ -1,6 +1,6 @@
 // Billing events (document and draft state changes) and their batched enrichment.
 //
-// A billing event, whether it arrives in a webhook or in `GET /v1/eventos`, carries ids and states only:
+// A billing event, whether it arrives in a webhook or in `GET /v1/events`, carries ids and states only:
 // never a receiver, an amount, a line or a file. The SDK can read the document or draft for you, and by
 // default it does so IN BATCHES: all the document codes of a group of events go in one
 // `GET /v1/dte?codigos=` call (100 per call, 25 with the Archivo DTE) and all the draft events of the group
@@ -113,7 +113,7 @@ export function isBillingEventName(name: unknown): name is BillingEventName {
 }
 
 /**
- * The typed event of a wire envelope (webhook body or one row of `GET /v1/eventos`), or `null` when it is not
+ * The typed event of a wire envelope (webhook body or one row of `GET /v1/events`), or `null` when it is not
  * a billing event this SDK knows or lacks the ids its family needs. A server that adds an event later is
  * `null` here, not an error: the feed keeps moving and `listEvents` reports it in `unknownEvents`.
  */
@@ -189,11 +189,11 @@ export interface EventPage {
   hasMore: boolean;
   /** The highest cursor retention already removed; `null` when nothing was. */
   retentionFloor: string | null;
-  /** Envelopes of an event this SDK does not know yet (a newer server). They are skipped, not lost; `next` already moves past them. */
+  /** Envelopes of an event this SDK does not know yet (a newer server). They are not parsed into `events` and `next` already moves past them, so they are never replayed: inspect them here if you need them. */
   unknownEvents: Record<string, unknown>[];
 }
 
-/** `GET /v1/eventos` answered 410: your cursor is older than the 30 days Facta keeps. List the documents again and continue from `head`. */
+/** `GET /v1/events` answered 410: your cursor is older than the 30 days Facta keeps. List the documents again and continue from `head`. */
 export class EventCursorExpiredError extends FactaError {
   readonly retentionFloor: string | null;
   readonly head: string | null;
@@ -205,7 +205,7 @@ export class EventCursorExpiredError extends FactaError {
   }
 }
 
-/** The query string of `GET /v1/eventos`. */
+/** The query string of `GET /v1/events`. */
 export function eventsQuery(options: ListEventsOptions): URLSearchParams {
   const query = new URLSearchParams();
   if (options.since !== undefined) {

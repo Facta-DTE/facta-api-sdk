@@ -24,6 +24,22 @@ function walk(dir) {
 }
 const files = walk(SKILL_DIR);
 
+/** Entry names of a zip, read from its central directory (what an unzip tool sees, duplicates included). */
+function zipNames(path) {
+  const buf = readFileSync(path);
+  const end = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = buf.readUInt16LE(end + 10);
+  let at = buf.readUInt32LE(end + 16);
+  const names = [];
+  for (let i = 0; i < count; i++) {
+    const nameLength = buf.readUInt16LE(at + 28);
+    const extra = buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32);
+    names.push(buf.toString("utf8", at + 46, at + 46 + nameLength));
+    at += 46 + nameLength + extra;
+  }
+  return names;
+}
+
 // 1. Frontmatter.
 const skillMd = readFileSync(join(SKILL_DIR, "SKILL.md"), "utf8");
 const front = /^---\n([\s\S]*?)\n---\n/.exec(skillMd);
@@ -101,12 +117,70 @@ try {
   for (const heading of ["## Disponible ahora en staging", "## En la próxima versión"]) {
     if (!stagingRef.includes(heading)) fail(`staging.md is missing «${heading}».`);
   }
+  const events = byName.get(`${STAGING_SKILL_NAME}/references/events.md`) ?? "";
+  for (const needle of ["GET /v1/events", "POST /v1/events/ticket", "billingEvents", "billingEventStream", "listEvents", "subscribeEvents", "cursorStore", "eventId", "bearer secret", "includeDrafts", "same company", "eobxzotnqzgtpuqvmpkc.supabase.co/functions/v1/api-v1", "https://staging.factadte.com/api/openapi.yaml", "https://staging.factadte-sdk.pages.dev"]) {
+    if (!events.includes(needle) && !events.toLowerCase().includes(needle.toLowerCase())) fail(`staging events.md should mention «${needle}».`);
+  }
+  if (/\/v1\/eventos/.test(events) || !stagingSkill.includes("references/events.md")) fail("staging SKILL.md must route to references/events.md, and events.md must use English routes.");
+  if (!byName.has(`${STAGING_SKILL_NAME}/templates/event-subscription.ts`)) fail("the staging zip must contain templates/event-subscription.ts.");
   for (const [name, text] of byName) {
     if (/facta_(?:test|live)_[A-Za-z0-9]{6,}\.|factask_[A-Za-z0-9]{8,}|factauk_[A-Za-z0-9]{8,}/.test(text)) fail(`${name}: contains something that looks like a real key.`);
     if (/never configure a staging|There is no staging or internal URL/.test(text)) fail(`${name}: still forbids a staging URL.`);
   }
 } catch (error) {
   fail(`staging skill: ${error.message}`);
+}
+
+// 8. Events guidance and ZIP integrity: the stable skill uses the public default endpoint, the staging
+// ZIP carries its own staging-branded copies of the same paths, and neither ZIP repeats an entry.
+{
+  const STAGING_URL = "eobxzotnqzgtpuqvmpkc.supabase.co/functions/v1/api-v1";
+  const read = (...parts) => readFileSync(join(root, ...parts), "utf8");
+  const stableEvents = read("skills", SKILL_NAME, "references", "events.md");
+  const stableTemplate = read("skills", SKILL_NAME, "templates", "event-subscription.ts");
+  const stableSkill = read("skills", SKILL_NAME, "SKILL.md");
+  for (const needle of ["GET /v1/events", "POST /v1/events/ticket", "public default endpoint", "omit `baseUrl`", "billingEvents", "billingEventStream", "status().capabilities", "Do not assume events are available", "facta_test_", 'environment `00`', "Never put a key or a ticket in a browser", "bearer secret", "eventId", "cursorStore", "includeDrafts"]) {
+    if (!stableEvents.includes(needle)) fail(`stable events.md should mention «${needle}».`);
+  }
+  for (const [name, text] of [["events.md", stableEvents], ["event-subscription.ts", stableTemplate]]) {
+    if (/\/v1\/eventos|staging|FACTA_STAGING_BASE_URL/i.test(text) || text.includes(STAGING_URL)) fail(`stable ${name} must not mention staging or the old /v1/eventos routes.`);
+  }
+  if (/baseUrl\s*:/.test(stableTemplate)) fail("stable event-subscription.ts must not set baseUrl (public default endpoint).");
+  if (!/new Facta\(/.test(stableTemplate) || !/billingEvents/.test(stableTemplate) || !/billingEventStream/.test(stableTemplate)) fail("stable event-subscription.ts must construct Facta and check both capabilities.");
+  if (!stableSkill.includes("references/events.md") || !stableSkill.includes("templates/event-subscription.ts")) fail("stable SKILL.md must route to events.md and the event template.");
+
+  const stableZip = join(dir, "stable-names.zip");
+  packSkill(stableZip);
+  const stagingZip = join(dir, "staging-names.zip");
+  const staged = packStagingSkill(stagingZip);
+  for (const [label, zip] of [["stable", stableZip], ["staging", stagingZip]]) {
+    const names = zipNames(zip);
+    const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+    if (dupes.length) fail(`${label} zip has duplicate entries: ${[...new Set(dupes)].join(", ")}.`);
+  }
+  const stagedBy = new Map(staged.entries.map((e) => [e.name, e.data.toString("utf8")]));
+  const stagedEvents = stagedBy.get(`${STAGING_SKILL_NAME}/references/events.md`) ?? "";
+  const stagedTemplate = stagedBy.get(`${STAGING_SKILL_NAME}/templates/event-subscription.ts`) ?? "";
+  if (stagedEvents !== read("skills-staging", "references", "events.md")) fail("staging zip events.md must be the skills-staging override.");
+  if (stagedTemplate !== read("skills-staging", "templates", "event-subscription.ts")) fail("staging zip event-subscription.ts must be the skills-staging override.");
+  if (!stagedEvents.includes(STAGING_URL) || !/baseUrl:\s*FACTA_STAGING_BASE_URL/.test(stagedTemplate)) fail("staging events guidance must use the staging URL and FACTA_STAGING_BASE_URL.");
+  if (stagedEvents === stableEvents || stagedTemplate === stableTemplate) fail("staging and stable event files must differ.");
+  for (const [name, text] of stagedBy) {
+    if (name.endsWith("/references/events.md") || name.endsWith("/templates/event-subscription.ts")) continue;
+    if (/\/v1\/eventos/.test(text)) fail(`${name}: uses the old /v1/eventos route.`);
+  }
+}
+
+// 9. Release metadata: the versions agree and publish.yml's awk finds the notes of the stable version.
+{
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const deno = JSON.parse(readFileSync(join(root, "deno.json"), "utf8"));
+  if (pkg.version !== deno.version) fail(`package.json (${pkg.version}) and deno.json (${deno.version}) versions differ.`);
+  if (!pkg.version.includes("-")) {
+    const awk = '$0 ~ "^## "v" " {f=1; next} f && /^## / {exit} f';
+    const notes = execFileSync("awk", ["-v", `v=${pkg.version}`, awk, join(root, "CHANGELOG.md")], { encoding: "utf8" }).trim();
+    if (notes.length < 40) fail(`CHANGELOG.md has no heading «## ${pkg.version} (…)» that publish.yml's awk can extract.`);
+  }
 }
 
 if (problems.length > 0) {

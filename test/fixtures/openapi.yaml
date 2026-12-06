@@ -2886,14 +2886,29 @@ paths:
     post:
       operationId: confirmarAlmacenamientoPorLote
       summary: Informar que ya guardó el JSON de varios documentos sellados (hasta 100 por llamada)
-  /v1/eventos/ticket:
+  # Event routes, synced from the server's canonical openapi.yaml: the English paths are the recommended
+  # ones; the Spanish `/v1/eventos*` paths are compatibility aliases (same operation, kept with their
+  # distinct operationIds). The SDK only calls the English paths.
+  /v1/events:
+    get:
+      tags: [Cambios y webhooks]
+      operationId: listEvents
+      summary: Eventos de facturación desde un cursor
+  /v1/events/ticket:
     post:
-      operationId: pedirTicketDeEventos
+      tags: [Cambios y webhooks]
+      operationId: requestEventsTicket
       summary: Ticket para abrir el canal de eventos en vivo (WebSocket)
   /v1/eventos:
     get:
+      tags: [Cambios y webhooks]
       operationId: listarEventos
-      summary: Eventos de facturación desde un cursor
+      summary: Eventos de facturación desde un cursor (ruta de compatibilidad)
+  /v1/eventos/ticket:
+    post:
+      tags: [Cambios y webhooks]
+      operationId: pedirTicketDeEventos
+      summary: Ticket para abrir el canal de eventos en vivo (WebSocket) (ruta de compatibilidad)
 
 components:
   securitySchemes:

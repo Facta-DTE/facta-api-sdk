@@ -17,5 +17,5 @@
       "@facta-dte/api/react": ["./react.ts"]
     }
   },
-  "include": ["skills/facta-dte-api/templates/**/*.ts", "skills/facta-dte-api/templates/**/*.tsx"]
+  "include": ["skills/facta-dte-api/templates/**/*.ts", "skills/facta-dte-api/templates/**/*.tsx", "skills-staging/templates/**/*.ts"]
 }

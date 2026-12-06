@@ -6,7 +6,7 @@ Read the [Spanish README](README.es.md). The full [method reference](guides/refe
 
 **Package and source:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [public GitHub repository](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Version selection:** This source checkout is release `0.8.0`, the stable version (npm `latest`): `npm i @facta-dte/api`. The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for published versions and distribution tags. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout.
+**Version selection:** This source checkout is release `0.8.0`, the stable line (npm dist-tag `latest` once published; install with `npm i @facta-dte/api`). Its prerelease `0.8.0-next.0` is documented in the [changelog](CHANGELOG.md). The [npm registry](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) is authoritative for which versions and distribution tags are actually live. Confirm that your installed published version includes a method before using it; validate source-only capabilities with a packed checkout, and check `capabilities` in `/v1/status` before using events.
 
 
 > **Live events:** `subscribeEvents` needs `capabilities.billingEventStream` in `/v1/status`; without it, it throws `event_stream_unsupported` (no automatic polling fallback). Webhooks and `listEvents` do not need it.

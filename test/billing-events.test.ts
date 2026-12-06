@@ -308,7 +308,7 @@ Deno.test("webhook registration carries the billing filters and reads them back"
 // ── the event feed ──────────────────────────────────────────────────────────
 
 Deno.test("listEvents builds the query, types the page and keeps unknown events apart", async () => {
-  const { facta, nonStatus } = harness((call) => call.path === "/v1/eventos"
+  const { facta, nonStatus } = harness((call) => call.path === "/v1/events"
     ? json({ eventos: [docEvent(1), { ...docEvent(2), event: "dte.future" }], siguiente: "5", head: "9", hasMore: true, retentionFloor: "0" })
     : undefined);
   const page = await facta.listEvents({
@@ -323,7 +323,7 @@ Deno.test("listEvents builds the query, types the page and keeps unknown events 
 });
 
 Deno.test("listEvents: 410 event_cursor_expired is a typed error with the floor and the head", async () => {
-  const { facta } = harness((call) => call.path === "/v1/eventos" ? err("event_cursor_expired", 410, { retentionFloor: "40", head: "99" }) : undefined);
+  const { facta } = harness((call) => call.path === "/v1/events" ? err("event_cursor_expired", 410, { retentionFloor: "40", head: "99" }) : undefined);
   const error = await assertRejects(() => facta.listEvents({ since: "3" }), EventCursorExpiredError);
   assertInstanceOf(error, FactaError);
   assertEquals([error.code, error.status, error.retentionFloor, error.head], ["event_cursor_expired", 410, "40", "99"]);

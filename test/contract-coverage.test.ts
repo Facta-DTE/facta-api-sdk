@@ -18,8 +18,8 @@ const WRAPPED: Record<string, string> = {
   "POST /v1/dte": "issue",
   "GET /v1/dte": "listDocuments",
   "POST /v1/dte/storage-confirmations": "confirmStorage",
-  "GET /v1/eventos": "listEvents",
-  "POST /v1/eventos/ticket": "subscribeEvents",
+  "GET /v1/events": "listEvents",
+  "POST /v1/events/ticket": "subscribeEvents",
   "POST /v1/dte/prepare": "prepare",
   "POST /v1/dte/sign": "sign",
   "GET /v1/dte/{codigoGeneracion}": "getDocumentStatus",
@@ -71,6 +71,13 @@ const NOT_WRAPPED: Record<string, string> = {
   "GET /v1/catalog/changes/by-key/{key}": "retired, answers 410 inbox_retired",
 };
 
+// Spanish compatibility aliases of a canonical English route. The contract still lists them, but the
+// SDK never calls them: each maps to the preferred route that IS in WRAPPED.
+const COMPATIBILITY_ALIASES: Record<string, string> = {
+  "GET /v1/eventos": "GET /v1/events",
+  "POST /v1/eventos/ticket": "POST /v1/events/ticket",
+};
+
 function operations(yaml: string): string[] {
   const out: string[] = [];
   let path = "";
@@ -86,9 +93,22 @@ function operations(yaml: string): string[] {
 Deno.test("every operation of the contract is wrapped by a client method or explicitly not wrapped", async () => {
   const ops = operations(await Deno.readTextFile("test/fixtures/openapi.yaml"));
   assert(ops.length > 40, "Expected to read the contract's operations");
-  const known = new Set([...Object.keys(WRAPPED), ...Object.keys(NOT_WRAPPED)]);
+  const known = new Set([...Object.keys(WRAPPED), ...Object.keys(NOT_WRAPPED), ...Object.keys(COMPATIBILITY_ALIASES)]);
   assertEquals(ops.filter((op) => !known.has(op)), [], "operations of the contract nobody decided on");
   assertEquals([...known].filter((op) => !ops.includes(op)), [], "table entries for operations the contract no longer has");
+});
+
+Deno.test("compatibility aliases are never preferred SDK paths and point at a wrapped canonical route", () => {
+  for (const [alias, canonical] of Object.entries(COMPATIBILITY_ALIASES)) {
+    assert(!(alias in WRAPPED), `${alias} is an alias: the SDK must call ${canonical}`);
+    assert(canonical in WRAPPED, `${alias}: canonical route ${canonical} is not wrapped`);
+  }
+});
+
+Deno.test("the SDK source never calls a Spanish event alias path", async () => {
+  for (const file of ["src/client.ts", "src/billing-events.ts", "src/event-stream.ts"]) {
+    assert(!/\/v1\/eventos/.test(await Deno.readTextFile(file)), `${file} references /v1/eventos`);
+  }
 });
 
 Deno.test("every wrapped operation names a real public method of the client", async () => {

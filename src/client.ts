@@ -3206,7 +3206,7 @@ export class Facta {
       throw new FactaError("billing_events_unsupported", "This API server does not advertise capabilities.billingEvents.", 501);
     }
     try {
-      return eventPageOf(await this.#request<unknown>("GET", `/v1/eventos${query.size ? `?${query}` : ""}`, undefined, options.signal ? { signal: options.signal } : {}));
+      return eventPageOf(await this.#request<unknown>("GET", `/v1/events${query.size ? `?${query}` : ""}`, undefined, options.signal ? { signal: options.signal } : {}));
     } catch (cause) {
       if (cause instanceof FactaError && cause.code === "event_cursor_expired") throw new EventCursorExpiredError(cause.message, cause.status, cause.details);
       throw cause;
@@ -3270,7 +3270,7 @@ export class Facta {
   /**
    * Follow billing events live over the WebSocket hint channel, with an authoritative catch-up from YOUR cursor.
    *
-   * The socket only says «something changed»; the source of truth is `GET /v1/eventos`, read on every connect,
+   * The socket only says «something changed»; the authoritative data is `GET /v1/events`, read on every connect,
    * 15 minutes apart even when the socket looks healthy, and after each hint (debounced). The cursor is saved with
    * `cursorStore.set` only after `onEvent` succeeded for the page, so a lost hint or a crash replays, never skips:
    * delivery is at least once, dedupe on `eventId`. Reconnects use a fresh ticket and jittered backoff (1 to 60 s,
@@ -3315,7 +3315,7 @@ export class Facta {
     if (filters.tiposDte?.length) body["tiposDte"] = [...filters.tiposDte];
     if (filters.origins?.length) body["origenes"] = [...filters.origins];
     if (filters.includeDrafts !== undefined) body["incluirBorradores"] = filters.includeDrafts;
-    const value = await this.#request<unknown>("POST", "/v1/eventos/ticket", body, { signal, onHeaders });
+    const value = await this.#request<unknown>("POST", "/v1/events/ticket", body, { signal, onHeaders });
     if (!isRecord(value) || typeof value.ticket !== "string" || typeof value.url !== "string" || !/^wss?:\/\//.test(value.url)) {
       throw new FactaError("internal_error", "La respuesta del ticket de eventos no tiene la forma esperada.", 502);
     }

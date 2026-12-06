@@ -1,7 +1,8 @@
 // Builds the STAGING variant of the agent skill: `dist/facta-dte-api-staging-skill.zip`, folder
 // `facta-dte-api-staging/`. It is the production skill (skills/facta-dte-api, untouched) with
 //   - SKILL.md replaced by skills-staging/SKILL.md,
-//   - references/staging.md added from skills-staging/references/,
+//   - references/staging.md added and references/events.md REPLACED from skills-staging/references/,
+//   - templates/event-subscription.ts REPLACED from skills-staging/templates/ (type-checked by `pnpm skill:typecheck`),
 //   - the four statements that forbid a staging URL rewritten (each replacement must match, or this fails).
 // Usage: node scripts/pack-skill-staging.mjs [--out <file>]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -51,8 +52,21 @@ export function stagingFiles() {
     }
     out.push({ name: `${STAGING_SKILL_NAME}/${rel}`, data: Buffer.from(text) });
   }
-  out.push({ name: `${STAGING_SKILL_NAME}/SKILL.md`, data: readFileSync(join(root, "skills-staging", "SKILL.md")) });
-  out.push({ name: `${STAGING_SKILL_NAME}/references/staging.md`, data: readFileSync(join(root, "skills-staging", "references", "staging.md")) });
+  // Staging-branded files. Some paths also exist in the production skill (events.md, the event template): an
+  // override REPLACES the entry by name, so the zip never carries the same path twice.
+  const overrides = [
+    ["SKILL.md", join(root, "skills-staging", "SKILL.md")],
+    ["references/staging.md", join(root, "skills-staging", "references", "staging.md")],
+    ["references/events.md", join(root, "skills-staging", "references", "events.md")],
+    ["templates/event-subscription.ts", join(root, "skills-staging", "templates", "event-subscription.ts")],
+  ];
+  const byName = new Map(out.map((entry) => [entry.name, entry]));
+  for (const [rel, path] of overrides) {
+    const name = `${STAGING_SKILL_NAME}/${rel}`;
+    byName.set(name, { name, data: readFileSync(path) });
+  }
+  out.length = 0;
+  out.push(...byName.values());
   return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 

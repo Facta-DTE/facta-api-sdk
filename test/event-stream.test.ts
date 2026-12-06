@@ -55,12 +55,12 @@ function world(capabilities: Record<string, unknown> = { batchReads: true, billi
     const path = url.pathname.replace(/^.*\/v1/, "/v1");
     calls.push({ method: init?.method ?? "GET", path, search: url.search, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined });
     if (path === "/v1/status") return Promise.resolve(json({ ok: true, version: "t", ambiente: "00", capabilities }));
-    if (path === "/v1/eventos/ticket") {
+    if (path === "/v1/events/ticket") {
       ticketCount++;
       const scripted = ticketScript.shift();
       return Promise.resolve(scripted ?? json({ ticket: `fet1.t${ticketCount}.sig`, url: "wss://events.example/v1/stream", protocolo: "facta.events.v1", version: 1, head: String(log.at(-1) ?? 0) }));
     }
-    if (path === "/v1/eventos") {
+    if (path === "/v1/events") {
       const q = url.searchParams;
       const since = q.get("since");
       const limit = Number(q.get("limit") ?? 100);
@@ -86,8 +86,8 @@ function world(capabilities: Record<string, unknown> = { batchReads: true, billi
   return {
     facta, log, sockets, calls, sleeps, store, outcomes, ticketScript,
     tickets: () => ticketCount,
-    feedReads: () => calls.filter((c) => c.path === "/v1/eventos").length,
-    other: () => calls.filter((c) => c.path !== "/v1/status" && c.path !== "/v1/eventos" && c.path !== "/v1/eventos/ticket").length,
+    feedReads: () => calls.filter((c) => c.path === "/v1/events").length,
+    other: () => calls.filter((c) => c.path !== "/v1/status" && c.path !== "/v1/events" && c.path !== "/v1/events/ticket").length,
     options: (extra = {}) => ({
       cursorStore: store,
       onEvent: (outcome) => { outcomes.push(outcome); },
@@ -155,7 +155,7 @@ Deno.test("the ticket request carries the filters as lists", async () => {
   const w = world();
   const sub = await w.facta.subscribeEvents(w.options({ filters: { events: ["dte.sealed"], tiposDte: ["01"], origins: ["api"], includeDrafts: false } }));
   await until(() => w.tickets() === 1, "ticket");
-  assertEquals(w.calls.find((c) => c.path === "/v1/eventos/ticket")!.body, { eventos: ["dte.sealed"], tiposDte: ["01"], origenes: ["api"], incluirBorradores: false });
+  assertEquals(w.calls.find((c) => c.path === "/v1/events/ticket")!.body, { eventos: ["dte.sealed"], tiposDte: ["01"], origenes: ["api"], incluirBorradores: false });
   await sub.close();
 });
 
