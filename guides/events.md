@@ -34,8 +34,10 @@ for (;;) {
     if (!page.hasMore) break; // an empty page can still say hasMore: keep going
   } catch (error) {
     if (error instanceof EventCursorExpiredError) {
-      await resync(); // list your documents again, then continue from error.head
-      since = error.head!;
+      if (error.head === null) throw error; // fail closed: no safe point to continue from
+      await resync(error.head); // awaited: list your documents again and repair your records
+      since = error.head;
+      await store("cursor", since); // only after the reconciliation finished
       continue;
     }
     throw error;
@@ -46,7 +48,8 @@ for (;;) {
 Events are kept 30 days. A `since` older than that is `410 event_cursor_expired`, thrown as `EventCursorExpiredError`
 (`retentionFloor`, `head`). Delivery is at least once and may repeat across restarts: make your side effects idempotent on
 `eventId` and move the cursor only after your handler durably finished. `page.unknownEvents` holds events of a kind a newer
-server added; they are skipped, not lost, and `next` already moves past them. Each page counts against the key's request
+server added; they are not parsed into `events`, `next` already moves past them and they are never replayed, so read them
+from the page if you need them. Each page counts against the key's request
 ceiling like any other call: respect `Retry-After` on a 429.
 
 ## Register a webhook for them
@@ -128,7 +131,7 @@ const subscription = await facta.subscribeEvents({
 ```
 
 The socket is a **hint channel**: it only says «something changed» (ids and states). A hint can be lost, so the source of
-truth is `GET /v1/eventos` from your own cursor, and the SDK reads it **on every connect, every 15 minutes even when the
+truth is `GET /v1/events` from your own cursor, and the SDK reads it **on every connect, every 15 minutes even when the
 socket looks healthy, and after each hint** (debounced, one read per burst). The cursor is saved with `cursorStore.set`
 only after `onEvent` succeeded for a page, and only to a cursor read through the feed, so a later hint is never
 checkpointed over a gap. Delivery is at least once: a crash replays, never skips; dedupe on `eventId`. The first run, with an

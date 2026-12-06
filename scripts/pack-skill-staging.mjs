@@ -1,7 +1,8 @@
 // Builds the STAGING variant of the agent skill: `dist/facta-dte-api-staging-skill.zip`, folder
 // `facta-dte-api-staging/`. It is the production skill (skills/facta-dte-api, untouched) with
 //   - SKILL.md replaced by skills-staging/SKILL.md,
-//   - references/staging.md added from skills-staging/references/,
+//   - references/staging.md and references/events.md added from skills-staging/references/,
+//   - templates/event-subscription.ts added from skills-staging/templates/ (type-checked by `pnpm skill:typecheck`),
 //   - the four statements that forbid a staging URL rewritten (each replacement must match, or this fails).
 // Usage: node scripts/pack-skill-staging.mjs [--out <file>]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -53,6 +54,8 @@ export function stagingFiles() {
   }
   out.push({ name: `${STAGING_SKILL_NAME}/SKILL.md`, data: readFileSync(join(root, "skills-staging", "SKILL.md")) });
   out.push({ name: `${STAGING_SKILL_NAME}/references/staging.md`, data: readFileSync(join(root, "skills-staging", "references", "staging.md")) });
+  out.push({ name: `${STAGING_SKILL_NAME}/references/events.md`, data: readFileSync(join(root, "skills-staging", "references", "events.md")) });
+  out.push({ name: `${STAGING_SKILL_NAME}/templates/event-subscription.ts`, data: readFileSync(join(root, "skills-staging", "templates", "event-subscription.ts")) });
   return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 

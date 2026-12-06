@@ -6,7 +6,7 @@ TypeScript. El código fuente también funciona con Deno 2.6.6; el chequeo del
 tarball prueba un consumidor Node y uno Deno desde un directorio limpio.
 **Paquete y código:** [npm `@facta-dte/api`](https://www.npmjs.com/package/@facta-dte/api) · [repositorio público en GitHub](https://github.com/Facta-DTE/facta-api-sdk).
 
-**Selección de versión:** Esta documentación describe `0.8.0`, la versión estable (`latest`): `npm i @facta-dte/api`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
+**Selección de versión:** Esta documentación describe `0.8.0-next.0`, una versión preliminar publicada con la etiqueta `next` de npm (`npm i @facta-dte/api@next`); la versión estable (`latest`) es `0.7.0`. El [registro de npm](https://www.npmjs.com/package/@facta-dte/api?activeTab=versions) es la autoridad para las versiones publicadas y sus etiquetas. Confirme que la versión publicada instalada incluye un método antes de usarlo; valide las capacidades que solo estén en el código fuente con una copia empaquetada.
 
 
 > **Eventos en vivo:** `subscribeEvents` requiere `capabilities.billingEventStream` en `/v1/status`; sin él lanza `event_stream_unsupported` (sin respaldo automático por sondeo). Los webhooks y `listEvents` no lo necesitan.

@@ -46,7 +46,7 @@ for (;;) {
 Los eventos se conservan 30 días. Un `since` más viejo es `410 event_cursor_expired`, que el SDK lanza como
 `EventCursorExpiredError` (`retentionFloor`, `head`). La entrega es al menos una vez y puede repetirse: haga idempotentes
 sus efectos por `eventId` y avance el cursor solo cuando su proceso terminó de forma duradera. `page.unknownEvents` guarda
-los eventos de un tipo que un servidor más nuevo agregó: se omiten, no se pierden, y `next` ya los pasó. Cada página cuenta
+los eventos de un tipo que un servidor más nuevo agregó: no se interpretan en `events`, `next` ya los pasó y nunca se reenvían: léalos de la página si los necesita. Cada página cuenta
 contra el techo de solicitudes de la llave: respete `Retry-After` cuando reciba un 429.
 
 ## Registrar un webhook
@@ -129,7 +129,7 @@ const subscription = await facta.subscribeEvents({
 ```
 
 El socket es un **canal de avisos**: solo dice «algo cambió» (ids y estados). Un aviso puede perderse, así que la fuente de
-verdad es `GET /v1/eventos` desde su propio cursor, y el SDK lo lee **al conectar, cada 15 minutos aunque el socket parezca
+verdad es `GET /v1/events` desde su propio cursor, y el SDK lo lee **al conectar, cada 15 minutos aunque el socket parezca
 sano y después de cada aviso** (con espera corta: una lectura por ráfaga). El cursor se guarda con `cursorStore.set` solo
 después de que `onEvent` terminó bien para la página, y solo con un cursor leído por el registro, así que un aviso posterior
 nunca se guarda por encima de un hueco. La entrega es al menos una vez: un fallo repite, nunca salta; deduplique por

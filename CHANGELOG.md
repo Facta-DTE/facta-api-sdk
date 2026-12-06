@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.8.0-next.0 (2026-12-05)
+
+**Staging prerelease** (dist-tag `next`, never `latest`). Moves the event methods to the canonical English routes and ships the staging agent skill with an events reference; the production skill and the stable 0.8.0 line are untouched.
+
+### Changed
+
+- `listEvents` and `subscribeEvents` now call the canonical English routes `GET /v1/events` and `POST /v1/events/ticket` (they were `/v1/eventos` and `/v1/eventos/ticket`). Public options, types and request/response wire fields are unchanged. Needs an API that serves the English routes (staging first); there is no client-side fallback to the old paths.
+
+### Documentation
+
+- Staging agent skill: new `references/events.md` and `templates/event-subscription.ts` (capability checks, `listEvents`, `subscribeEvents`, cursor persistence and catch-up, ticket safety, draft opt-in).
 
 ## [0.8.0] - 2026-12-04
 

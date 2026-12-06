@@ -101,6 +101,12 @@ try {
   for (const heading of ["## Disponible ahora en staging", "## En la próxima versión"]) {
     if (!stagingRef.includes(heading)) fail(`staging.md is missing «${heading}».`);
   }
+  const events = byName.get(`${STAGING_SKILL_NAME}/references/events.md`) ?? "";
+  for (const needle of ["GET /v1/events", "POST /v1/events/ticket", "billingEvents", "billingEventStream", "listEvents", "subscribeEvents", "cursorStore", "eventId", "bearer secret", "includeDrafts", "same company", "eobxzotnqzgtpuqvmpkc.supabase.co/functions/v1/api-v1", "https://staging.factadte.com/api/openapi.yaml", "https://staging.factadte-sdk.pages.dev"]) {
+    if (!events.includes(needle) && !events.toLowerCase().includes(needle.toLowerCase())) fail(`staging events.md should mention «${needle}».`);
+  }
+  if (/\/v1\/eventos/.test(events) || !stagingSkill.includes("references/events.md")) fail("staging SKILL.md must route to references/events.md, and events.md must use English routes.");
+  if (!byName.has(`${STAGING_SKILL_NAME}/templates/event-subscription.ts`)) fail("the staging zip must contain templates/event-subscription.ts.");
   for (const [name, text] of byName) {
     if (/facta_(?:test|live)_[A-Za-z0-9]{6,}\.|factask_[A-Za-z0-9]{8,}|factauk_[A-Za-z0-9]{8,}/.test(text)) fail(`${name}: contains something that looks like a real key.`);
     if (/never configure a staging|There is no staging or internal URL/.test(text)) fail(`${name}: still forbids a staging URL.`);
