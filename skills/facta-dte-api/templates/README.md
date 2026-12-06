@@ -14,6 +14,7 @@ mock mode are removed, and each file says so in its header.
 | `react-checkout.tsx` | React page: asks your server for a session, opens `FactaInvoiceDialog` or `useFactaWindow().open()`. |
 | `react-documents.tsx` | React documents screen: `FactaDocumentList`, `FactaDocumentDetail`, download buttons, service status and invalidation through your server's session. Needs the handler's `capabilities` (documented in the file). |
 | `webhook-to-invoice.ts` | Order-paid webhook → idempotent issue → e-mail in two calls. An integration example: Facta DTE has no orders. |
+| `event-subscription.ts` | Billing events: capability checks, `listEvents` catch-up and `subscribeEvents`, cursor saved only after the handler committed, replay-safe on `eventId`. Server-side only. |
 
 Inside this repo they import `@facta-dte/api`; in your project that resolves to the installed
 package. Keys come from environment variables (`FACTA_API_KEY`, `FACTA_SIGN_KEY`,

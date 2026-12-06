@@ -98,13 +98,14 @@ put one in a test job, a seed script or a developer machine.
 | report a document as stored, drain the «documents unconfirmed after N days» list, understand the 30-day deadline and the owner mails, or use the emergency store correctly | [references/storage-and-emergency.md](references/storage-and-emergency.md) |
 | show a checkout/invoice window in a web page (server handler, browser client, React) | [references/browser-and-react.md](references/browser-and-react.md) |
 | handle an emission that ended uncertain (`202`, `503`, a dropped connection, `indice_pendiente`): list what is pending and retry it without issuing twice | [references/pending-documents.md](references/pending-documents.md) |
+| react to document or draft changes without polling each document: capability check, `listEvents`, `subscribeEvents`, replay-safe cursor persistence, ticket safety, draft opt-in | [references/events.md](references/events.md) |
 | understand or handle an error code | [references/errors.md](references/errors.md) |
 | find out why a call is slow or a key is not ready | [references/debugging.md](references/debugging.md) |
 | go live | [references/production-checklist.md](references/production-checklist.md) |
 | review code for typical integration bugs | [references/common-mistakes.md](references/common-mistakes.md) |
 | find a real, tested example of any of the above to copy (the playground's recipes, with live links) | [references/recipes.md](references/recipes.md) |
 
-Copy-paste starting points live in [templates/](templates/README.md): an Express
+Copy-paste starting points live in [templates/](templates/README.md) (plus [templates/event-subscription.ts](templates/event-subscription.ts) for event subscription): an Express
 route, a Next.js route handler, a React checkout, a React documents screen and an
 order-webhook-to-invoice handler. They are adapted from the playground's real, tested code (see
 [references/recipes.md](references/recipes.md)) and type-check against the SDK in this
