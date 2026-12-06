@@ -3270,7 +3270,7 @@ export class Facta {
   /**
    * Follow billing events live over the WebSocket hint channel, with an authoritative catch-up from YOUR cursor.
    *
-   * The socket only says «something changed»; the source of truth is `GET /v1/events`, read on every connect,
+   * The socket only says «something changed»; the authoritative data is `GET /v1/events`, read on every connect,
    * 15 minutes apart even when the socket looks healthy, and after each hint (debounced). The cursor is saved with
    * `cursorStore.set` only after `onEvent` succeeded for the page, so a lost hint or a crash replays, never skips:
    * delivery is at least once, dedupe on `eventId`. Reconnects use a fresh ticket and jittered backoff (1 to 60 s,

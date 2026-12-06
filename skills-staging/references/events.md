@@ -1,7 +1,7 @@
 # Event subscription and cursor catch-up (staging)
 
 For code that must react to document or draft changes (`dte.sealed`, `dte.rejected`, `draft.issued`, …) without
-polling every document. Source of truth: `guides/events.md` in the SDK repository and `src/billing-events.ts` /
+polling every document. Reference sources: `guides/events.md` in the SDK repository and `src/billing-events.ts` /
 `src/event-stream.ts`. A complete, type-checked example is [../templates/event-subscription.ts](../templates/event-subscription.ts).
 
 ## Where it runs
@@ -40,7 +40,11 @@ poll `listEvents` on a timer, or register a webhook.
 - Loop while `hasMore` is true. An empty page can still say `hasMore: true` (the server skipped events your filters
   exclude): keep going.
 - Events are kept **30 days**. An older `since` is `410 event_cursor_expired`, thrown as `EventCursorExpiredError`
-  (`retentionFloor`, `head`): re-list your documents, then continue from `error.head`.
+  (`retentionFloor`, `head`; `head` is `null` if the server did not send it). Do not just save `error.head`: that skips
+  the events in between. `await` your own reconciliation (re-list your documents and repair your records) first, save
+  `error.head` only after it finished, and **fail closed** (throw, keep the old cursor) when `head` is `null`.
+  `subscribeEvents` does not recover from this by itself: it stops with `reason: "cursor_expired"`, so reconcile and
+  subscribe again.
 - Each page counts against the key's request ceiling: honour `Retry-After` on a 429 (see
   [call-budget.md](call-budget.md)).
 
@@ -56,8 +60,8 @@ const subscription = await facta.subscribeEvents({
 await subscription.close(); // later; `subscription.stopped` resolves with { reason, error? }
 ```
 
-`cursorStore` is **required**. The socket is only a hint («something changed»); the SDK reads the feed from your
-cursor on every connect, every 15 minutes, and after each hint. Reconnects use a fresh ticket with jittered backoff.
+`cursorStore` is **required** and only records your progress. The socket is only a hint («something changed»); the
+authoritative data is the feed (`GET /v1/events`), and the SDK reads it from your cursor on every connect, every 15 minutes, and after each hint. Reconnects use a fresh ticket with jittered backoff.
 It stops for good on 401/403, `access_revoked`, an expired cursor or an unsupported server: read
 `await subscription.stopped`. It uses the global `WebSocket` (Node 22+, Deno, Bun); otherwise pass
 `webSocket: (url, protocols) => new WS(url, protocols)`.
@@ -68,10 +72,14 @@ It stops for good on 401/403, `access_revoked`, an expired cursor or an unsuppor
   `cursorStore.set` (only after `onEvent` succeeded for the page); with `listEvents` you save `page.next` yourself.
 - Delivery is **at least once**: a crash or restart replays, never skips. Make the side effect idempotent on
   `eventId` (identifies the transition on webhooks and on the feed). Do not dedupe on `cursor`.
+- Commit the effect (or a durable outbox row) **and** the `eventId` in one transaction (the template's
+  `db.commitEvent`), and `await` it inside the handler. Never record `eventId` first and run the effect afterwards:
+  if the effect then fails, the replay sees the id and skips it for good.
 - Keep one cursor per **key + filters + environment**; do not share it between differently filtered consumers.
 - Enrichment (`enrich`, default on) reads the **current** document or draft, in batches; `data` is not the state at
-  event time. `enrich: false` makes no extra request. `page.unknownEvents` are events of a kind a newer server added:
-  skipped, not lost.
+  event time. `enrich: false` makes no extra request. `page.unknownEvents` are events of a kind a newer server added: the SDK does
+  not parse them, `next` moves past them and they are never replayed. With `listEvents` you can inspect them on the
+  page (log only `eventId`); `subscribeEvents` does not expose them at all.
 
 ## 5. Safe handling
 

@@ -1,7 +1,7 @@
 // The billing-event WebSocket client: a HINT channel with an authoritative catch-up.
 //
 // The socket only says «something changed» (ids and states). It can lose a message (a deploy, a restart,
-// a dropped connection), so the source of truth is always `GET /v1/events` from YOUR persisted cursor:
+// a dropped connection), so the authoritative data is always `GET /v1/events` from YOUR persisted cursor:
 //   · on every connect, and every 15 minutes even when the socket looks healthy;
 //   · after every `events` hint (debounced, coalesced), never trusting the hint's content alone;
 //   · the cursor is stored only after your handler succeeded, and only to a cursor read through the feed,

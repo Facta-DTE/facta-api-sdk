@@ -46,7 +46,7 @@ for (;;) {
 Los eventos se conservan 30 días. Un `since` más viejo es `410 event_cursor_expired`, que el SDK lanza como
 `EventCursorExpiredError` (`retentionFloor`, `head`). La entrega es al menos una vez y puede repetirse: haga idempotentes
 sus efectos por `eventId` y avance el cursor solo cuando su proceso terminó de forma duradera. `page.unknownEvents` guarda
-los eventos de un tipo que un servidor más nuevo agregó: se omiten, no se pierden, y `next` ya los pasó. Cada página cuenta
+los eventos de un tipo que un servidor más nuevo agregó: no se interpretan en `events`, `next` ya los pasó y nunca se reenvían: léalos de la página si los necesita. Cada página cuenta
 contra el techo de solicitudes de la llave: respete `Retry-After` cuando reciba un 429.
 
 ## Registrar un webhook

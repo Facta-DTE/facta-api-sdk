@@ -189,7 +189,7 @@ export interface EventPage {
   hasMore: boolean;
   /** The highest cursor retention already removed; `null` when nothing was. */
   retentionFloor: string | null;
-  /** Envelopes of an event this SDK does not know yet (a newer server). They are skipped, not lost; `next` already moves past them. */
+  /** Envelopes of an event this SDK does not know yet (a newer server). They are not parsed into `events` and `next` already moves past them, so they are never replayed: inspect them here if you need them. */
   unknownEvents: Record<string, unknown>[];
 }
 
