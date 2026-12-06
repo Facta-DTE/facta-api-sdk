@@ -129,7 +129,7 @@ const subscription = await facta.subscribeEvents({
 ```
 
 El socket es un **canal de avisos**: solo dice «algo cambió» (ids y estados). Un aviso puede perderse, así que la fuente de
-verdad es `GET /v1/eventos` desde su propio cursor, y el SDK lo lee **al conectar, cada 15 minutos aunque el socket parezca
+verdad es `GET /v1/events` desde su propio cursor, y el SDK lo lee **al conectar, cada 15 minutos aunque el socket parezca
 sano y después de cada aviso** (con espera corta: una lectura por ráfaga). El cursor se guarda con `cursorStore.set` solo
 después de que `onEvent` terminó bien para la página, y solo con un cursor leído por el registro, así que un aviso posterior
 nunca se guarda por encima de un hueco. La entrega es al menos una vez: un fallo repite, nunca salta; deduplique por

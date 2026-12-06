@@ -1064,7 +1064,7 @@ export interface StatusCapabilities {
   noGravado?: boolean;
   /** The server answers the batch reads: `GET /v1/dte?codigos=`, `GET /v1/drafts?cambiadosDesde=`, `include=dte` on drafts and `POST /v1/dte/storage-confirmations`. */
   batchReads?: boolean;
-  /** The server has the billing event feed (`GET /v1/eventos`, billing events in webhooks). The number is the feed's version. */
+  /** The server has the billing event feed (`GET /v1/events`, billing events in webhooks). The number is the feed's version. */
   billingEvents?: number;
   [capability: string]: unknown;
 }

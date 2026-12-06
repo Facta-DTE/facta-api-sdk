@@ -128,7 +128,7 @@ const subscription = await facta.subscribeEvents({
 ```
 
 The socket is a **hint channel**: it only says «something changed» (ids and states). A hint can be lost, so the source of
-truth is `GET /v1/eventos` from your own cursor, and the SDK reads it **on every connect, every 15 minutes even when the
+truth is `GET /v1/events` from your own cursor, and the SDK reads it **on every connect, every 15 minutes even when the
 socket looks healthy, and after each hint** (debounced, one read per burst). The cursor is saved with `cursorStore.set`
 only after `onEvent` succeeded for a page, and only to a cursor read through the feed, so a later hint is never
 checkpointed over a gap. Delivery is at least once: a crash replays, never skips; dedupe on `eventId`. The first run, with an
