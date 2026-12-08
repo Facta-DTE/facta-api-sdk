@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Needs the Facta server change for observations on every type (staging first). Do not release before it reaches production.
+
+### Added
+
+- `DteRequest` gains typed `"04"` (remission note, `receptor.bienTitulo` required) and `"07"` (retention receipt, `RetentionLine` items) variants.
+- `observaciones` (signed, up to 3000 characters) and `apendice` (up to 10 `{campo, etiqueta, valor}` rows, `AppendixRow`) on the request types, 04 and 07 included.
+- `representacion.observaciones`: a sheet-only observation that prints on the PDF and never travels in the signed document. Not combined with the top-level `observaciones`, and not allowed on 05/06.
+- `assertObservations` (also run by `issue`, `prepare`, `sign`, drafts and the other request methods): refuses locally, with `validation_failed` and status 0, the combination of both observation fields and the sheet-only one on 05/06, before anything is sent.
+
 ## 0.8.0-next.0 (2026-12-05)
 
 **Staging prerelease** (dist-tag `next`, never `latest`). Moves the event methods to the canonical English routes and ships the staging agent skill with an events reference; the production skill and the stable 0.8.0 line are untouched.

@@ -255,6 +255,14 @@ export interface RepresentationTemplateChoice {
 /** What the request sends as `representacion`. */
 export interface Representation {
   datos?: RepresentationData;
+  /**
+   * A SHEET-ONLY observation (up to 3000 characters): it prints in the «Observaciones» box of the PDF
+   * and is never part of the signed document or sent to Hacienda. Allowed on 01, 03, 04, 07, 11 and 14;
+   * the server refuses it on 05 and 06 (their `observaciones` is the note's reason).
+   * Do NOT combine it with the top-level `observaciones` of the same request: sending both is
+   * `400 validation_failed` (the SDK refuses it locally, before anything is sent).
+   */
+  observaciones?: string;
   /** Needs a server that supports it; list the options with `listTemplates`. A refused choice is not an error: see `plantilla_no_aplicada`. */
   plantilla?: RepresentationTemplateChoice;
 }
@@ -334,6 +342,46 @@ interface DteRequestBase {
    * lines, on the letter and on the 58 / 80 mm ticket; nothing is printed when it is empty or `null`.
    */
   observaciones?: string | null;
+  /**
+   * The DTE's own appendix: up to 10 rows, signed and sent to Hacienda. Accepted on every type, 04 and 07
+   * included. `campo` up to 25 characters, `etiqueta` up to 50, `valor` up to 150.
+   */
+  apendice?: AppendixRow[];
+}
+
+/** One row of `apendice`. */
+export interface AppendixRow {
+  campo: string;
+  etiqueta: string;
+  valor: string;
+}
+
+/** Recipient of a remission note (04). `bienTitulo` has no default: Facta never guesses the title. */
+export interface RemissionRecipient extends Recipient {
+  /** Hacienda's property-title catalogue: `01` depósito, `02` propiedad, `03` consignación, `04` traslado, `05` otros. */
+  bienTitulo: "01" | "02" | "03" | "04" | "05";
+}
+
+/**
+ * One line of a retention receipt (07): how much was withheld on and under which code, not a product.
+ * `22` (1 %) and `C4` (13 %) compute `ivaRetenido` on the server (sending it is `400`); `C9` needs it.
+ * `tipoDte`, `numeroDocumento` and `fechaEmision` travel together or not at all.
+ */
+export interface RetentionLine {
+  /** Amount withheld on, without VAT; above zero, at most two decimals. */
+  montoSujetoGrav: number;
+  /** Withholding code: 1 % (`22`), 13 % (`C4`) or other (`C9`). */
+  codigoRetencionMH: "22" | "C4" | "C9";
+  /** Only with `C9` (and then required). */
+  ivaRetenido?: number;
+  /** The supporting document: a 01 or a 03. */
+  tipoDte?: "01" | "03";
+  numeroDocumento?: string;
+  /** `YYYY-MM-DD`. */
+  fechaEmision?: string;
+  /** 1 paper, 2 electronic (default). */
+  tipoGeneracion?: 1 | 2;
+  descripcion?: string;
 }
 
 /** Explicit opt-in to per-line income withholding for FSE requests. */
@@ -371,6 +419,8 @@ export type DteRequest =
      */
     aplicarPercepcionIva?: boolean;
   })
+  | (Omit<DteRequestBase, "items" | "pagos" | "condicionOperacion" | "plazo" | "periodo" | "formaPago"> & VatOwnFieldsNever & { items: LineItem[]; pagos?: never; condicionOperacion?: never; plazo?: never; periodo?: never; formaPago?: never; tipoDte: "04"; receptor: RemissionRecipient; documentosRelacionados?: RelatedDocument[]; exportacion?: never; aplicarReteRenta?: never; incomeWithholding?: never; numPagoElectronico?: never })
+  | (Omit<DteRequestBase, "items" | "pagos" | "condicionOperacion" | "plazo" | "periodo" | "formaPago" | "descuentoGlobal"> & VatOwnFieldsNever & { items: RetentionLine[]; pagos?: never; condicionOperacion?: never; plazo?: never; periodo?: never; formaPago?: never; descuentoGlobal?: never; tipoDte: "07"; receptor: Recipient; documentosRelacionados?: never; exportacion?: never; aplicarReteRenta?: never; incomeWithholding?: never; numPagoElectronico?: never })
   | (Omit<DteRequestBase, "pagos"> & VatOwnFieldsNever & { pagos?: never; tipoDte: "05"; receptor?: Recipient | null; documentosRelacionados: RelatedDocument[]; exportacion?: never; aplicarReteRenta?: never; incomeWithholding?: never; numPagoElectronico?: never })
   | (Omit<DteRequestBase, "pagos"> & VatOwnFieldsNever & { pagos?: never; tipoDte: "06"; receptor?: Recipient | null; documentosRelacionados: RelatedDocument[]; numPagoElectronico?: string | null; exportacion?: never; aplicarReteRenta?: never; incomeWithholding?: never })
   | (DteRequestBase & VatOwnFieldsNever & { tipoDte: "11"; receptor: ExportRecipient; exportacion: ExportDetails; documentosRelacionados?: never; aplicarReteRenta?: never; incomeWithholding?: never; numPagoElectronico?: never })

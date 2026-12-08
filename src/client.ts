@@ -161,6 +161,7 @@ import type {
 } from "./archive.ts";
 import { withWarnings } from "./warnings.ts";
 import { assertNonTaxedLines } from "./non-taxed.ts";
+import { assertObservations } from "./observations.ts";
 import { DEBUG_HEADER, DEBUG_TIMINGS, debugFromBody, debugFromServerTiming } from "./debug.ts";
 import { deliveryRequestFor, GENERATION_CODE, isFinalDeliveryState } from "./delivery.ts";
 import type {
@@ -1425,6 +1426,7 @@ export class Facta {
     validateFseWithholdingRequest(request);
     throwIfAborted(options.signal);
     assertNonTaxedLines(request);
+    assertObservations(request);
     await this.#assertFseWithholdingSupported(request, options.signal);
     const { deliver, ...call } = options;
     // `customerId` / `productId` travel as given: the server resolves them, so the body is the
@@ -1497,6 +1499,7 @@ export class Facta {
     const { operationId, idempotencyKey, signal } = options;
     throwIfAborted(signal);
     assertNonTaxedLines(request);
+    assertObservations(request);
     const remote: RemoteOptions = {
       destinations: options.remoteDestinations ?? this.#runtime.remoteDestinations,
       replicate: options.replicate ?? this.#runtime.replicate,
@@ -2361,6 +2364,7 @@ export class Facta {
     validateFseWithholdingRequest(request);
     throwIfAborted(options.signal);
     assertNonTaxedLines(request);
+    assertObservations(request);
     await this.#assertFseWithholdingSupported(request, options.signal);
     let warningHeader: string | null = null;
     // `representacion` belongs to sign/issue; prepare rejects it, so a request shared between the two flows is stripped here.
@@ -2965,6 +2969,7 @@ export class Facta {
    */
   async createDraft(input: DraftInput, options: CallOptions = {}): Promise<Draft> {
     assertNonTaxedLines(input);
+    assertObservations(input);
     let warningHeader: string | null = null;
     const payload = await this.#request<unknown>("POST", "/v1/drafts", draftBody(input), {
       ...options, onHeaders: (headers) => { warningHeader = headers.get("facta-warning"); },
@@ -3001,6 +3006,7 @@ export class Facta {
   /** Save a new version of a draft that is still pending. `version` is the one you read (`If-Match`). */
   async updateDraft(draftId: string, version: number, input: DraftInput, options: CallOptions = {}): Promise<Draft> {
     assertNonTaxedLines(input);
+    assertObservations(input);
     let warningHeader: string | null = null;
     const payload = await this.#request<unknown>("PUT", `/v1/drafts/${encodeURIComponent(requireId(draftId, "draft"))}`, draftBody(input), {
       ...options,
@@ -3024,6 +3030,7 @@ export class Facta {
   async issueDraft(draftId: string, version: number, request: DteRequest, options: IssueOptions = {}): Promise<IssueResult & { borradorId: string }> {
     throwIfAborted(options.signal);
     assertNonTaxedLines(request);
+    assertObservations(request);
     const { deliver, ...call } = options;
     const resolved = withDelivery(request, deliver);
     const body = { ...resolved, version: draftVersion(version) };
